@@ -2,6 +2,6 @@
 address = "0.0.0.0"  # binds to all interfaces
 port = 8001
 
-[default.tls]
-key="./tls/devkey.pem"
-certs="./tls/devcert.crt"
+# [default.tls]
+# key="./tls/devkey.pem"
+# certs="./tls/devcert.crt"
