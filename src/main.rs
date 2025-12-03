@@ -151,9 +151,10 @@ fn set_token_size(size: Json<f32>, state: &State<TokenState>) -> Status {
 }
 
 #[derive(Responder)]
-#[response(status = 200, content_type = "image/png")]
+#[response(status = 200, content_type = "image/webp")]
 struct FogOfWar{
-    pixels: Vec<u8>
+    pixels: Vec<u8>,
+    more : Header<'static>,
 }
 
 #[rocket::get("/fog_of_war")]
@@ -164,9 +165,9 @@ async fn fog_of_war(state: &State<TokenState>) -> FogOfWar{
     // Create a cursor to hold the output PNG bytes
     let mut buf: Vec<u8> = Vec::new();
     (*fog)
-        .write_to(&mut Cursor::new(&mut buf), image::ImageFormat::Png).unwrap();
+        .write_to(&mut Cursor::new(&mut buf), image::ImageFormat::WebP).unwrap();
 
-    FogOfWar { pixels: buf }
+    FogOfWar { pixels: buf, more: Header::new("Cache-Control", "no-cache")}
 }
 
 
@@ -175,11 +176,11 @@ async fn defog_area(area: Json<Area>, state: &State<TokenState>) -> Status {
     let mut fog = state.fog.lock().unwrap();
 
     let x_min = area.start.x.min(area.end.x);
-    let x_max_pos = area.start.x.max(area.end.x);
-    let x_max = x_max_pos.max(fog.width());
+    let x_max = area.start.x.max(area.end.x).min(fog.width()); // Ensure within the fog width
     let y_min = area.start.y.min(area.end.y);
-    let y_max_pos = area.start.y.max(area.end.y);
-    let y_max = y_max_pos.max(fog.height());
+    let y_max = area.start.y.max(area.end.y).min(fog.height()); // Ensure within the fog height
+
+    // Loop through the specified area and set all pixels to fully transparent
     for y in y_min..y_max {
         for x in x_min..x_max {
             fog.put_pixel(x, y, Rgba([0, 0, 0, 0])); // Set to fully transparent
