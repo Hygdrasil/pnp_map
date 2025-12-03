@@ -6,48 +6,16 @@
     <title>Medieval Draggable Token with Burger Menu</title>
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
     <link href="https://fonts.googleapis.com/css2?family=MedievalSharp&display=swap" rel="stylesheet">
-    <style>
-        body {
-            background-color: #f5f5dc; /* Light background color */
-            font-family: 'MedievalSharp', cursive; /* Medieval Font */
-        }
-        canvas {
-            border: 5px solid #8B4513; /* Dark brown border */
-            background-color: #ffffff; /* White canvas */
-            border-radius: 10px; /* Rounded edges */
-        }
-        .navbar {
-            position: absolute;
-            top: 20px;
-            right: 20px;
-            z-index: 1050;
-            background-color: rgba(139, 69, 19, 0.9); /* Semi-transparent brown */
-        }
-        .nav-link {
-            color: #8B4513 !important; /* White text for links */
-        }
-        .nav-link:hover {
-            color: #FFD700 !important; /* Gold on hover */
-        }
-        .navbar-toggler {
-            border: none; /* Remove border */
-        }
-        .navbar-toggler-icon {
-            background-color: #FFD700; /* Gold color for the toggler icon */
-        }
-        h1 {
-            text-align: center;
-            margin-top: 20px;
-            color: #8B4513; /* Dark brown color */
-        }
-    </style>
+    <link rel="stylesheet" href="styles.css"> <!-- Link to the new CSS file -->
 </head>
 <body>
     <h1>Medieval Token Game</h1>
-    <canvas id="canvas" width="800" height="600"></canvas>
+    <div class="container">
+        <canvas id="canvas"></canvas>
+    </div>
 
     <!-- Burger Menu -->
-    <nav class="navbar navbar-expand-lg navbar-dark bg-transparent">
+    <nav class="navbar navbar-expand-lg ">
         <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
             <span class="navbar-toggler-icon"></span>
         </button>
@@ -66,6 +34,9 @@
                     <a class="nav-link" href="#">About</a>
                 </li>
             </ul>
+            <button id="gridToggle" class="btn btn-warning ml-2">Toggle Grid</button> <!-- Grid toggle button -->
+            <label for="tokenSize" class="nav-link">Token Size:</label> <!-- Label for the slider -->
+            <input type="range" class="form-control-range token-size-slider" id="tokenSize" min="20" max="300" value="30">
         </div>
     </nav>
 

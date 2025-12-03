@@ -1,5 +1,7 @@
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
+const tokenSizeSlider = document.getElementById('tokenSize');
+tokenSizeSlider.value = loadTokenSize();
 
 // Load background image
 const background = new Image();
@@ -8,6 +10,8 @@ background.src = 'images/active_map';
 // Array to hold multiple tokens
 let tokens = new Map();
 let currentToken = null;
+let isGridView = false;
+let fogOfWarEnabled = true;
 
 function addToken(token){
     const tokenImage = new Image();
@@ -16,8 +20,6 @@ function addToken(token){
         x: token.x, // Random starting position
         y: token.y,
         id: token.id,
-        width: 50,
-        height: 50,
         isDragging: false,
         img: tokenImage
     });
@@ -59,13 +61,17 @@ function selectTokenAtPosition(position) {
     if (currentToken) {
         currentToken.isDragging = true;
     }
+    else {
+        console.log('No token selected for moving.', position, tokens, tokenSizeSlider.value);
+    }
     return currentToken;
 }
 
 function moveSelectedToken(position) {
+    tokenSize = parseFloat(tokenSizeSlider.value);
     if (currentToken && currentToken.isDragging) {
-        currentToken.x = position.x - currentToken.width / 2;
-        currentToken.y = position.y - currentToken.height / 2;
+        currentToken.x = position.x - tokenSize / 2;
+        currentToken.y = position.y - tokenSize / 2;
         draw();
     }
 }
@@ -178,28 +184,63 @@ function getMousePos(e) {
 }
 
 function isHoveringToken(token, mousePos) {
+    const tokenSize = parseFloat(tokenSizeSlider.value);
     return (
         mousePos.x > token.x &&
-        mousePos.x < token.x + token.width &&
+        mousePos.x < token.x + tokenSize &&
         mousePos.y > token.y &&
-        mousePos.y < token.y + token.height
+        mousePos.y < token.y + tokenSize
     );
 }
 
 function draw() {
+    if (!background.complete){
+        console.log('Background image not loaded yet.');
+        return;
+    }
+
+    canvas.width = background.width;
+    canvas.height = background.height;
     ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear canvas
     ctx.drawImage(background, 0, 0, canvas.width, canvas.height); // Draw background
+    if (isGridView) {
+        drawGrid(ctx);
+    }
     
     // Draw all tokens
+    const tokenSize = parseInt(tokenSizeSlider.value); // Ensure tokenSize is an integer
     tokens.values().forEach(token => {
         if (token.img.complete) { // Ensure image is loaded
-            ctx.drawImage(token.img, token.x, token.y, token.width, token.height);
+            ctx.drawImage(token.img, token.x, token.y, tokenSize, tokenSize);
         } else {
             console.log('Image not loaded yet:', token.img.src);
         }
     });
 }
 
+function drawGrid(ctx) {
+    const gridSize = parseInt(tokenSizeSlider.value); // Ensure gridSize is an integer
+    ctx.strokeStyle = '#8B4513'; // Dark brown color
+    ctx.lineWidth = 1; // Line width for grid
+
+    ctx.beginPath(); // Begin a new path to draw the grid
+
+    console.log('Drawing grid with size: ', gridSize, canvas.width);
+    
+    // Draw vertical lines
+    for (let x = 0; x <= canvas.width; x += gridSize) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+    }
+
+    // Draw horizontal lines
+    for (let y = 0; y <= canvas.height; y += gridSize) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+    }
+
+    ctx.stroke(); // Render the grid
+}
 
 canvas.addEventListener('dragover', (event) => {
     event.preventDefault(); // Prevent default behavior to allow drop
@@ -240,8 +281,44 @@ canvas.addEventListener('drop', async (event) => {
     }
 });
 
+tokenSizeSlider.addEventListener('input', async (event) => {
+    const newSize = event.target.value;
+    const response = await fetch('/api/token_size', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(parseFloat(newSize))
+    });
+
+    if (!response.ok) {
+        console.error('Failed to set token size:', response.statusText);
+    }
+    draw(); // Redraw the token with the new size
+});
+
+async function loadTokenSize() {
+    const response = await fetch('/api/token_size');
+    const size = await response.json();
+    tokenSizeSlider.value = size;
+}
+
+const gridToggle = document.getElementById('gridToggle');
+gridToggle.addEventListener('click', function() {
+    isGridView = !isGridView ; // Toggle the state
+    const tokenContainer = document.getElementById('tokenContainer');
+
+    // Change classes or styles based on the toggle state
+    if (isGridView) {
+        this.classList.add('active'); // Add active class when selected
+    } else {
+        this.classList.remove('active'); // Remove active class when not selected
+    }
+});
+
 // Load tokens when the page is ready
 background.onload = loadTokens;
 setInterval(async () => {
+    await loadTokenSize();
     await updateTokenPositions();
 }, 1000); // Call every 5 seconds
