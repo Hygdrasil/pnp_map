@@ -1,92 +1,19 @@
 #[macro_use] extern crate rocket;
 
-use image::{GenericImageView, ImageBuffer, Rgba, RgbaImage};
+use image::{DynamicImage, GenericImageView, ImageBuffer, Rgba, RgbaImage};
 use rocket::figment::providers::Format;
-use rocket::futures::SinkExt;
-use rocket::{State};
+use rocket::response::stream::ByteStream;
+use rocket::{Data, State};
 use rocket::fs::{FileServer, Options, TempFile, relative};
-use rocket::http::{Header, Status};
-use tokio::sync::Mutex;
-use tokio_tungstenite::tungstenite::Message;
+use rocket::http::Status;
 use std::io::Cursor;
+use std::sync::Mutex;
 
 use std::path::{PathBuf, Path};
-use std::sync::Arc;
 use rocket::fs::NamedFile;
 use rocket::serde::{Serialize, Deserialize, json::Json};
 
 use uuid::Uuid;
-
-use tokio::net::{TcpListener, TcpStream};
-use tokio_tungstenite::{accept_async, WebSocketStream};
-
-type Clients = Arc<Mutex<Vec<Arc<Mutex<WebSocketStream<TcpStream>>>>>>;
-
-#[tokio::main]
-async fn main() {
-    let addr = "0.0.0.0:8080";
-    let listener = TcpListener::bind(addr)
-        .await
-        .expect("Failed to bind to address");
-    println!("Server running on {}", addr);
-
-    let initial_tokens = vec![
-        Token { path: String::from("/token/arcadia_token.png"), id: Uuid::new_v4(), x: 100.0, y: 100.0 },
-        Token { path: String::from("/token/elvion_token.png"), id: Uuid::new_v4(), x: 200.0, y: 200.0 },
-    ];
-
-    let clients: Clients = std::sync::Arc::new(Mutex::new(Vec::new()));
-    let rocket_clients = clients.clone();
-    tokio::task::spawn(async {
-        if let Err(err) = rocket::build()
-            .manage(rocket_clients)
-            .manage(TokenState { tokens: Arc::new(Mutex::new(initial_tokens)), token_size: Arc::new(Mutex::new(50.0)), fog: Arc::new(Mutex::new(create_image())) }) // Manage shared state
-            .mount("/", routes![index, static_files, active_map])
-            .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register, get_token_size, set_token_size, fog_of_war, defog_area]) 
-            .mount("/", FileServer::new(relative!("static"), Options::None)) // Serve static files
-            .configure(rocket::Config::figment().merge(("port", 8001)))
-            .configure(rocket::Config::figment().merge(rocket::figment::providers::Toml::file("Rocket.toml")))
-            .launch()
-            .await
-        {
-                eprintln!("Rocket failed: {}", err);
-        }
-    });
-
-
-    while let Ok((stream, _)) = listener.accept().await {
-        let clients = clients.clone();
-        tokio::spawn(handle_connection(stream, clients));
-    }
-}
-
-async fn handle_connection(stream: TcpStream, clients: Clients) {
-    let ws_stream = accept_async(stream)
-        .await
-        .expect("Error during WebSocket handshake");
-
-    // Add the new client to the clients list
-    let mut clients_lock = clients.lock().await;
-    clients_lock.push(Arc::new(Mutex::new(ws_stream)));
-}
-
-async fn broadcast_message(
-    message: &str, 
-    clients: Clients
-) {
-    let clients_clone = clients.lock().await; // Lock clients safely
-
-    for client in clients_clone.iter() {
-        let message_clone = message.to_string();
-        let client = client.clone();
-        let mut client_clone = client.lock().await;
-
-        if let Err(e) = client_clone.send(Message::Text(message_clone)).await {
-            println!("Error sending message: {}", e);
-        }
-    }
-}
-
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct Token {
@@ -97,9 +24,9 @@ struct Token {
 }
 
 struct TokenState {
-    tokens: Arc<Mutex<Vec<Token>>>, // Stores token information
-    token_size: Arc<Mutex<f32>>,
-    fog: Arc<Mutex<RgbaImage>>,
+    tokens: Mutex<Vec<Token>>, // Stores token information
+    token_size: Mutex<f32>,
+    fog: Mutex<RgbaImage>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -117,7 +44,6 @@ struct Area {
 struct Upload<'f> {
     file: TempFile<'f>
 }
-
 
 #[rocket::get("/images/<path..>")]
 pub async fn images(path: PathBuf) -> Option<NamedFile> {
@@ -150,42 +76,36 @@ async fn active_map() -> Option<NamedFile> {
     NamedFile::open(Path::new(&active_map_path())).await.ok()
 }
 #[get("/tokens")]
-async fn get_tokens(state: &State<TokenState>) -> Json<Vec<Token>> {
-    let tokens = state.tokens.lock().await;
+fn get_tokens(state: &State<TokenState>) -> Json<Vec<Token>> {
+    let tokens = state.tokens.lock().unwrap();
     println!("Getting tokens: {:?}", *tokens);
     Json(tokens.clone())
 }
 
 #[rocket::post("/update_tokens", format = "json", data = "<updated_token>")]
-async fn update_token_positions(
-    updated_token: Json<Token>,
-    state: &State<TokenState>,
-    clients: &State<Clients>,
-) -> Json<Vec<Token>> {
-    // Update the token positions within a lock
-    {
-        let mut tokens = state.tokens.lock().await;
-        println!("Tokens before update: {:?}", updated_token);
-
-        if let Some(token) = tokens.iter_mut().find(|token| updated_token.id == token.id) {
-            token.x = updated_token.x;
-            token.y = updated_token.y;
-        }
-
-        println!("Tokens after update: {:?}", *tokens);
+fn update_token_positions(updated_token: Json<Token>, state: &State<TokenState>) -> Json<Vec<Token>> {
+    let mut tokens = state.tokens.lock().unwrap();
+    println!("Tokens before update: {:?}", updated_token);
+    let token = tokens.iter_mut().find(|token| updated_token.id == token.id);
+    if let Some(token) = token {
+        token.x = updated_token.x;
+        token.y = updated_token.y;
     }
+     println!("Tokens after update: {:?}", *tokens);
 
-    let clients_clone = (*clients).clone(); // Create a clone of the clients
-    // Broadcast the message to clients
-    {
-        broadcast_message("Token positions updated", clients_clone).await;
-    }
-
-    // Return the updated tokens
-    let tokens = state.tokens.lock().await;
-    Json(tokens.clone())
+    Json(tokens.clone()) // Return the updated state
 }
 
+/* 
+#[rocket::post("/upload_token", data = "<file>")]
+async fn upload_token(mut file: TempFile<'_>) -> std::io::Result<()>  {
+
+    println!("form.file = {:?}", file);
+
+    file.persist_to("/tmp/file.txt").await?;
+
+    Ok(())
+}*/
 
 #[rocket::post("/upload_token", data = "<file>")]
 async fn upload_token(mut file: TempFile<'_>) -> Result<Json<Token>, Status> {
@@ -208,8 +128,8 @@ async fn upload_token(mut file: TempFile<'_>) -> Result<Json<Token>, Status> {
 }
 
 #[rocket::post("/token_register", format = "json", data = "<token>")]
-async fn token_register(token: Json<Token>, state: &State<TokenState>) -> Status {
-    let mut tokens = state.tokens.lock().await;
+fn token_register(token: Json<Token>, state: &State<TokenState>) -> Status {
+    let mut tokens = state.tokens.lock().unwrap();
     if tokens.iter().any(|t| t.id == token.id) {
         return Status::Conflict; // Token with this ID already exists
     }
@@ -218,14 +138,14 @@ async fn token_register(token: Json<Token>, state: &State<TokenState>) -> Status
 }
 
 #[rocket::get("/token_size")]
-async fn get_token_size(state: &State<TokenState>) -> Json<f32> {
-    let token_size = state.token_size.lock().await;
+fn get_token_size(state: &State<TokenState>) -> Json<f32> {
+    let token_size = state.token_size.lock().unwrap();
     Json(*token_size)
 }
 
 #[rocket::post("/token_size", format = "json", data = "<size>")]
-async fn set_token_size(size: Json<f32>, state: &State<TokenState>) -> Status {
-    let mut token_size = state.token_size.lock().await;
+fn set_token_size(size: Json<f32>, state: &State<TokenState>) -> Status {
+    let mut token_size = state.token_size.lock().unwrap();
     *token_size = *size;
     Status::Ok
 }
@@ -239,7 +159,7 @@ struct FogOfWar{
 
 #[rocket::get("/fog_of_war")]
 async fn fog_of_war(state: &State<TokenState>) -> FogOfWar{
-    let fog = state.fog.lock().await;
+    let fog = state.fog.lock().unwrap();
 
 
     // Create a cursor to hold the output PNG bytes
@@ -253,7 +173,7 @@ async fn fog_of_war(state: &State<TokenState>) -> FogOfWar{
 
 #[rocket::post("/defog", format = "json", data = "<area>")]
 async fn defog_area(area: Json<Area>, state: &State<TokenState>) -> Status {
-    let mut fog = state.fog.lock().await;
+    let mut fog = state.fog.lock().unwrap();
 
     let x_min = area.start.x.min(area.end.x);
     let x_max = area.start.x.max(area.end.x).min(fog.width()); // Ensure within the fog width
@@ -298,4 +218,18 @@ fn create_image() -> RgbaImage {
         }
     }
     img
+}
+#[rocket::launch]
+fn rocket() -> _ {
+    let initial_tokens = vec![
+        Token { path: String::from("/token/arcadia_token.png"), id: Uuid::new_v4(), x: 100.0, y: 100.0 },
+        Token { path: String::from("/token/elvion_token.png"), id: Uuid::new_v4(), x: 200.0, y: 200.0 },
+    ];
+    rocket::build()
+        .manage(TokenState { tokens: Mutex::new(initial_tokens), token_size: Mutex::new(50.0), fog: Mutex::new(create_image()) }) // Manage shared state
+        .mount("/", routes![index, static_files, active_map])
+        .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register, get_token_size, set_token_size, fog_of_war, defog_area]) 
+        .mount("/", FileServer::new(relative!("static"), Options::None)) // Serve static files
+        .configure(rocket::Config::figment().merge(("port", 8001)))
+        .configure(rocket::Config::figment().merge(rocket::figment::providers::Toml::file("Rocket.toml")))
 }

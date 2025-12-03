@@ -14,7 +14,7 @@ let tokens = new Map();
 let currentToken = null;
 let isGridView = false;
 let fogOfWarEnabled = true;
-let defogMode = false;
+let defogMode = true;
 let defogStartPosition = {x: 0, y: 0};
 let defogStart = false;
 
@@ -54,8 +54,7 @@ async function loadTokens() {
 
 async function loadFogOfWar() {
     fog = new Image();
-    const timestamp = new Date().getTime(); // Get the current timestamp
-    fog.src = 'api/fog_of_war?' + escape(new Date());
+    fog.src = 'api/fog_of_war';
     let p = new Promise((resolve, reject) => {
         fog.onload = () => {
             resolve(); // Resolve the promise when the image is loaded
@@ -120,15 +119,15 @@ async function updateFogOfWare(area) {
 
 async function onTouchMove(position) {
     if (defogMode) {
+        area = {start: defogStartPosition, end: position};
+        await updateFogOfWare(area);
     } else {
         moveSelectedToken(position);
     }
 }
 
-async function onTouchEnd(position) {
+async function onTouchEnd() {
     if (defogMode) {
-        area = {start: defogStartPosition, end: position};
-        await updateFogOfWare(area);
         defogStart = false;
     } else {
         await releaseSelectedToken();
@@ -161,9 +160,8 @@ canvas.addEventListener('mousemove', async (e) => {
     await onTouchMove(mousePos);
 });
 
-canvas.addEventListener('mouseup', async (e) => {
-    const mousePos = getMousePos(e);
-    await onTouchEnd(mousePos);
+canvas.addEventListener('mouseup', async () => {
+    await onTouchEnd();
 });
 
 canvas.addEventListener('touchstart', (e) => {
@@ -185,8 +183,7 @@ canvas.addEventListener('touchmove', async (e) => {
 canvas.addEventListener('touchend', async (e) => {
     if (currentToken)
     {
-        const touchPos = getTouchPos(e);
-        await onTouchEnd(touchPos);
+        await onTouchEnd();
         e.preventDefault(); // Prevent scrolling
     }
 });
@@ -273,13 +270,7 @@ function draw() {
     canvas.height = background.height;
     ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear canvas
     ctx.drawImage(background, 0, 0, canvas.width, canvas.height); // Draw background
-    if (fogOfWarEnabled) {
-        if (!fog.complete){
-            console.log('Fog of war image not loaded yet.');
-            return;
-        }
-        ctx.drawImage(fog, 0, 0, canvas.width, canvas.height); // Draw fog of war
-    }
+    ctx.drawImage(fog, 0, 0, canvas.width, canvas.height); // Draw fog of war
     if (isGridView) {
         drawGrid(ctx);
     }
@@ -394,37 +385,10 @@ gridToggle.addEventListener('click', function() {
 });
 
 
-const connectWebSocket = () => {
-    const protocol = window.location.protocol === "ws:";
-    const host = window.location.host;
-    const socketUrl = `${protocol}//${host}`;
-
-    const socket = new WebSocket("ws://192.168.188.3:8080");
-
-    socket.onopen = function() {
-        console.log("Connected to the WebSocket server.");
-        socket.send("Hello, server!");
-    };
-
-    socket.onmessage = function(event) {
-        console.log("Message from server ", event.data);
-        //const greeting = JSON.parse(event.data);
-        //console.log(greeting.message);
-    };
-
-    socket.onclose = function() {
-        console.log("Disconnected from WebSocket server.");
-    };
-};
-
-// Call this function for multiple clients
-connectWebSocket();
-
 // Load tokens when the page is ready
 background.onload = loadTokens;
 setInterval(async () => {
     await loadFogOfWar();
     await loadTokenSize();
     await updateTokenPositions();
-    draw();
 }, 10000); // Call every 5 seconds
