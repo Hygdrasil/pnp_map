@@ -12,3 +12,4 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"  # For JSON handling
 
 uuid = { version = "1", features = ["v4", "serde"] }
+image = "0.25"

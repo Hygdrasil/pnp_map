@@ -25,6 +25,7 @@ struct Token {
 
 struct TokenState {
     tokens: Mutex<Vec<Token>>, // Stores token information
+    token_size: Mutex<f32>,
 }
 
 #[derive(FromForm)]
@@ -120,6 +121,19 @@ fn token_register(token: Json<Token>, state: &State<TokenState>) -> Status {
     Status::Ok
 }
 
+#[rocket::get("/token_size")]
+fn get_token_size(state: &State<TokenState>) -> Json<f32> {
+    let token_size = state.token_size.lock().unwrap();
+    Json(*token_size)
+}
+
+#[rocket::post("/token_size", format = "json", data = "<size>")]
+fn set_token_size(size: Json<f32>, state: &State<TokenState>) -> Status {
+    let mut token_size = state.token_size.lock().unwrap();
+    *token_size = *size;
+    Status::Ok
+}
+
 #[rocket::launch]
 fn rocket() -> _ {
     let initial_tokens = vec![
@@ -127,9 +141,9 @@ fn rocket() -> _ {
         Token { path: String::from("/token/elvion_token.png"), id: Uuid::new_v4(), x: 200.0, y: 200.0 },
     ];
     rocket::build()
-        .manage(TokenState { tokens: Mutex::new(initial_tokens) }) // Manage shared state
+        .manage(TokenState { tokens: Mutex::new(initial_tokens), token_size: Mutex::new(50.0) }) // Manage shared state
         .mount("/", routes![index, static_files, active_map])
-        .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register]) 
+        .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register, get_token_size, set_token_size]) 
         .mount("/", FileServer::new(relative!("static"), Options::None)) // Serve static files
         .configure(rocket::Config::figment().merge(("port", 8001)))
         .configure(rocket::Config::figment().merge(rocket::figment::providers::Toml::file("Rocket.toml")))
