@@ -1,12 +1,12 @@
 #[macro_use] extern crate rocket;
 
+use image::{DynamicImage, GenericImageView, ImageBuffer, Rgba, RgbaImage};
 use rocket::figment::providers::Format;
-use rocket::form::Form;
+use rocket::response::stream::ByteStream;
 use rocket::{Data, State};
-use rocket::data::ByteUnit;
 use rocket::fs::{FileServer, Options, TempFile, relative};
 use rocket::http::Status;
-use rocket::tokio::fs::File;
+use std::io::Cursor;
 use std::sync::Mutex;
 
 use std::path::{PathBuf, Path};
@@ -26,8 +26,20 @@ struct Token {
 struct TokenState {
     tokens: Mutex<Vec<Token>>, // Stores token information
     token_size: Mutex<f32>,
+    fog: Mutex<RgbaImage>,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct Point {
+    x: u32,
+    y: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct Area {
+    start: Point,
+    end: Point,
+}
 #[derive(FromForm)]
 struct Upload<'f> {
     file: TempFile<'f>
@@ -55,9 +67,13 @@ async fn static_files(path: PathBuf) -> Option<NamedFile> {
     NamedFile::open(Path::new("static").join(path)).await.ok()
 }
 
+fn active_map_path() -> String {
+    "static/images/image.png".to_string()
+}
+
 #[rocket::get("/images/active_map")]
 async fn active_map() -> Option<NamedFile> {
-    NamedFile::open(Path::new("static/images/image.png")).await.ok()
+    NamedFile::open(Path::new(&active_map_path())).await.ok()
 }
 #[get("/tokens")]
 fn get_tokens(state: &State<TokenState>) -> Json<Vec<Token>> {
@@ -134,6 +150,74 @@ fn set_token_size(size: Json<f32>, state: &State<TokenState>) -> Status {
     Status::Ok
 }
 
+#[derive(Responder)]
+#[response(status = 200, content_type = "image/png")]
+struct FogOfWar{
+    pixels: Vec<u8>
+}
+
+#[rocket::get("/fog_of_war")]
+async fn fog_of_war(state: &State<TokenState>) -> FogOfWar{
+    let fog = state.fog.lock().unwrap();
+
+
+    // Create a cursor to hold the output PNG bytes
+    let mut buf: Vec<u8> = Vec::new();
+    (*fog)
+        .write_to(&mut Cursor::new(&mut buf), image::ImageFormat::Png).unwrap();
+
+    FogOfWar { pixels: buf }
+}
+
+
+#[rocket::post("/defog", format = "json", data = "<area>")]
+async fn defog_area(area: Json<Area>, state: &State<TokenState>) -> Status {
+    let mut fog = state.fog.lock().unwrap();
+
+    let x_min = area.start.x.min(area.end.x);
+    let x_max_pos = area.start.x.max(area.end.x);
+    let x_max = x_max_pos.max(fog.width());
+    let y_min = area.start.y.min(area.end.y);
+    let y_max_pos = area.start.y.max(area.end.y);
+    let y_max = y_max_pos.max(fog.height());
+    for y in y_min..y_max {
+        for x in x_min..x_max {
+            fog.put_pixel(x, y, Rgba([0, 0, 0, 0])); // Set to fully transparent
+        }
+    }
+    print!("Defogged area: {:?}\n", area);
+    Status::Ok
+}
+
+fn create_image() -> RgbaImage {
+
+    let mut width = 200;
+    let mut height = 200;
+
+    // Load the image
+    match image::open(active_map_path()) {
+        Ok(image) => {
+            (width, height) = image.dimensions();
+        }
+        Err(e) => {
+            eprintln!("Failed to load image: {}", e);
+        }
+    };
+
+    // Get dimensions
+
+    // Create a new RGBA image
+    let mut img: RgbaImage = ImageBuffer::new(width, height);
+
+    // Set pixels: half transparent, half black
+    for y in 0..height {
+        for x in 0..width {
+                img.put_pixel(x, y, Rgba([(x%256).try_into().unwrap(), (y%256).try_into().unwrap(), 0, 255])); // Black pixel
+            
+        }
+    }
+    img
+}
 #[rocket::launch]
 fn rocket() -> _ {
     let initial_tokens = vec![
@@ -141,9 +225,9 @@ fn rocket() -> _ {
         Token { path: String::from("/token/elvion_token.png"), id: Uuid::new_v4(), x: 200.0, y: 200.0 },
     ];
     rocket::build()
-        .manage(TokenState { tokens: Mutex::new(initial_tokens), token_size: Mutex::new(50.0) }) // Manage shared state
+        .manage(TokenState { tokens: Mutex::new(initial_tokens), token_size: Mutex::new(50.0), fog: Mutex::new(create_image()) }) // Manage shared state
         .mount("/", routes![index, static_files, active_map])
-        .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register, get_token_size, set_token_size]) 
+        .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register, get_token_size, set_token_size, fog_of_war, defog_area]) 
         .mount("/", FileServer::new(relative!("static"), Options::None)) // Serve static files
         .configure(rocket::Config::figment().merge(("port", 8001)))
         .configure(rocket::Config::figment().merge(rocket::figment::providers::Toml::file("Rocket.toml")))
