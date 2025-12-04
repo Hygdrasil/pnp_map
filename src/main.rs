@@ -1,12 +1,13 @@
 #[macro_use] extern crate rocket;
 
-use image::{DynamicImage, GenericImageView, ImageBuffer, Rgba, RgbaImage};
+use image::{GenericImageView, ImageBuffer, Rgba, RgbaImage};
 use rocket::figment::providers::Format;
-use rocket::response::stream::ByteStream;
-use rocket::{Data, State};
+use rocket::State;
 use rocket::fs::{FileServer, Options, TempFile, relative};
-use rocket::http::Status;
+use rocket::http::{Header, Status};
+use std::collections::HashMap;
 use std::io::Cursor;
+use std::str::FromStr;
 use std::sync::Mutex;
 
 use std::path::{PathBuf, Path};
@@ -14,6 +15,8 @@ use rocket::fs::NamedFile;
 use rocket::serde::{Serialize, Deserialize, json::Json};
 
 use uuid::Uuid;
+
+const FOG_RESOLUTION_REDUCTION: u32 = 10; 
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct Token {
@@ -28,6 +31,15 @@ struct TokenState {
     token_size: Mutex<f32>,
     fog: Mutex<RgbaImage>,
 }
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct ClientState {
+    token_changed: bool,
+    background_changed: bool,
+    fog_changed: bool,
+}
+
+type ClientStates = Mutex<HashMap<Uuid, ClientState>>;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct Point {
@@ -96,16 +108,6 @@ fn update_token_positions(updated_token: Json<Token>, state: &State<TokenState>)
     Json(tokens.clone()) // Return the updated state
 }
 
-/* 
-#[rocket::post("/upload_token", data = "<file>")]
-async fn upload_token(mut file: TempFile<'_>) -> std::io::Result<()>  {
-
-    println!("form.file = {:?}", file);
-
-    file.persist_to("/tmp/file.txt").await?;
-
-    Ok(())
-}*/
 
 #[rocket::post("/upload_token", data = "<file>")]
 async fn upload_token(mut file: TempFile<'_>) -> Result<Json<Token>, Status> {
@@ -170,23 +172,71 @@ async fn fog_of_war(state: &State<TokenState>) -> FogOfWar{
     FogOfWar { pixels: buf, more: Header::new("Cache-Control", "no-cache")}
 }
 
+#[rocket::get("/client_state/<client_id>")]
+fn get_client_state<'a>(client_id: &'a str, clients: &State<ClientStates>) -> Json<Option<ClientState>> {
+    let clients_copy = clients.lock().unwrap();
+    
+    if let Ok(uuid) = Uuid::from_str(client_id) {
+        let value = clients_copy.get(&uuid);
+        if let Some(state) = value {
+            print!("Client state for {}: {:?}\n", client_id, state);
+            let result  = Json(Some(state.clone()));
+            drop(clients_copy); // Release the lock before acquiring it again for mutation
+            let mut clients = clients.lock().unwrap();
+            let state = clients.get_mut(&uuid).unwrap();
+            state.fog_changed = false;
+            state.token_changed = false;
+            state.background_changed = false;
+            return result;
+        }
+    }
+    return Json(None);
+}
 
 #[rocket::post("/defog", format = "json", data = "<area>")]
-async fn defog_area(area: Json<Area>, state: &State<TokenState>) -> Status {
+async fn defog_area(area: Json<Area>, state: &State<TokenState>, clients: &State<ClientStates>) -> Status {
     let mut fog = state.fog.lock().unwrap();
-
-    let x_min = area.start.x.min(area.end.x);
-    let x_max = area.start.x.max(area.end.x).min(fog.width()); // Ensure within the fog width
-    let y_min = area.start.y.min(area.end.y);
-    let y_max = area.start.y.max(area.end.y).min(fog.height()); // Ensure within the fog height
+    let scaled_area = Area{
+        start: Point { x: area.start.x / FOG_RESOLUTION_REDUCTION, y: area.start.y / FOG_RESOLUTION_REDUCTION },
+        end: Point { x: area.end.x / FOG_RESOLUTION_REDUCTION, y: area.end.y / FOG_RESOLUTION_REDUCTION }
+    };
+    let x_min = scaled_area.start.x.min(scaled_area.end.x);
+    let x_max = scaled_area.start.x.max(scaled_area.end.x).min(fog.width()); // Ensure within the fog width
+    let y_min = scaled_area.start.y.min(scaled_area.end.y);
+    let y_max = scaled_area.start.y.max(scaled_area.end.y).min(fog.height()); // Ensure within the fog height
+    let mut change = false;
 
     // Loop through the specified area and set all pixels to fully transparent
     for y in y_min..y_max {
         for x in x_min..x_max {
+            if fog.get_pixel(x, y)[3] != 0 {
+                change = true;
+            }
             fog.put_pixel(x, y, Rgba([0, 0, 0, 0])); // Set to fully transparent
         }
     }
+    if change {
+        clients.lock().unwrap().iter_mut().for_each(|(_, state)| {
+            state.fog_changed = true;
+        });
+    }
     print!("Defogged area: {:?}\n", area);
+    Status::Ok
+}
+
+
+#[rocket::get("/refog")]
+async fn refog_area(state: &State<TokenState>, clients: &State<ClientStates>) -> Status {
+    let mut fog = state.fog.lock().unwrap();
+    let (width, height) = fog.dimensions();
+    for y in 0..height {
+        for x in 0..width {
+            fog.put_pixel(x, y, Rgba([0, 0, 0, 255])); // Set to fully opaque black
+        }
+    }
+    clients.lock().unwrap().iter_mut().for_each(|(_, state)| {
+        state.fog_changed = true;
+    });
     Status::Ok
 }
 
@@ -199,6 +249,8 @@ fn create_image() -> RgbaImage {
     match image::open(active_map_path()) {
         Ok(image) => {
             (width, height) = image.dimensions();
+            width /= FOG_RESOLUTION_REDUCTION;
+            height /= FOG_RESOLUTION_REDUCTION;
         }
         Err(e) => {
             eprintln!("Failed to load image: {}", e);
@@ -213,22 +265,36 @@ fn create_image() -> RgbaImage {
     // Set pixels: half transparent, half black
     for y in 0..height {
         for x in 0..width {
-                img.put_pixel(x, y, Rgba([(x%256).try_into().unwrap(), (y%256).try_into().unwrap(), 0, 255])); // Black pixel
-            
+                img.put_pixel(x, y, Rgba([0, 0, 0, 255])); // Black pixel
         }
     }
     img
 }
+
+#[rocket::get("/client_id")]
+fn get_client_id(state: &State<ClientStates>) -> Json<Uuid> {
+    let mut client_states = state.lock().unwrap();
+    let client_id = Uuid::new_v4();
+    client_states.insert(client_id, ClientState {
+        token_changed: true,
+        background_changed: true,
+        fog_changed: true,
+    });
+    Json(client_id)
+}
+
 #[rocket::launch]
 fn rocket() -> _ {
     let initial_tokens = vec![
         Token { path: String::from("/token/arcadia_token.png"), id: Uuid::new_v4(), x: 100.0, y: 100.0 },
         Token { path: String::from("/token/elvion_token.png"), id: Uuid::new_v4(), x: 200.0, y: 200.0 },
     ];
+    let client_states: ClientStates = Mutex::new(HashMap::new());
     rocket::build()
         .manage(TokenState { tokens: Mutex::new(initial_tokens), token_size: Mutex::new(50.0), fog: Mutex::new(create_image()) }) // Manage shared state
+        .manage(client_states)
         .mount("/", routes![index, static_files, active_map])
-        .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register, get_token_size, set_token_size, fog_of_war, defog_area]) 
+        .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register, get_token_size, set_token_size, fog_of_war, defog_area, get_client_id, get_client_state, refog_area]) 
         .mount("/", FileServer::new(relative!("static"), Options::None)) // Serve static files
         .configure(rocket::Config::figment().merge(("port", 8001)))
         .configure(rocket::Config::figment().merge(rocket::figment::providers::Toml::file("Rocket.toml")))

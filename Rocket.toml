@@ -1,5 +1,5 @@
 [global]
-address = "0.0.0.0"  # binds to all interfaces
+address = "::"  # binds to all interfaces
 port = 8001
 
 [default.tls]

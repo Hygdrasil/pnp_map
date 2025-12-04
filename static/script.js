@@ -14,9 +14,9 @@ let tokens = new Map();
 let currentToken = null;
 let isGridView = false;
 let fogOfWarEnabled = true;
-let defogMode = true;
-let defogStartPosition = {x: 0, y: 0};
-let defogStart = false;
+let defogMode = false;
+let defogStartPosition = null;
+let lastMovePosition = null;
 
 function addToken(token){
     const tokenImage = new Image();
@@ -52,9 +52,31 @@ async function loadTokens() {
     draw(); // Draw the tokens after all images are loaded
 }
 
+async function loadWhatsNeeded() {
+    let response = await fetch('/api/client_state/' + client_id)
+    const clientState = await response.json();
+    let change = false;
+    console.log('Client state fetched:', clientState);
+    if (clientState) {
+        if (clientState.fog_changed && fogOfWarEnabled) {
+            console.log('Fog of war changed, reloading...');
+            await loadFogOfWar();
+            change = true;
+        }
+        if (clientState.token_changed) {
+            await updateTokenPositions();
+            await loadTokenSize();
+            change = true;
+        }
+    }
+    if (change) {
+        draw();
+    }
+}
+
 async function loadFogOfWar() {
     fog = new Image();
-    fog.src = 'api/fog_of_war';
+    fog.src = 'api/fog_of_war?' + escape(new Date()); // Prevent caching
     let p = new Promise((resolve, reject) => {
         fog.onload = () => {
             resolve(); // Resolve the promise when the image is loaded
@@ -89,14 +111,13 @@ function selectTokenAtPosition(position) {
 function onTouchStart(position) {
     if (defogMode) {
         defogStartPosition = position;
-        defogStart = true;
     } else {
         selectTokenAtPosition(position);
     }
 }
 
 async function updateFogOfWare(area) {
-    if (!fogOfWarEnabled || !defogStart || !defogMode) {
+    if (!fogOfWarEnabled || !defogStartPosition || !defogMode) {
         return;
     }
 
@@ -119,16 +140,19 @@ async function updateFogOfWare(area) {
 
 async function onTouchMove(position) {
     if (defogMode) {
-        area = {start: defogStartPosition, end: position};
-        await updateFogOfWare(area);
+        lastMovePosition = position;
+        draw();
     } else {
         moveSelectedToken(position);
     }
 }
 
-async function onTouchEnd() {
+async function onTouchEnd(position) {
     if (defogMode) {
-        defogStart = false;
+        area = {start: defogStartPosition, end: position};
+        await updateFogOfWare(area);
+        defogStartPosition = null;
+
     } else {
         await releaseSelectedToken();
     }
@@ -160,8 +184,9 @@ canvas.addEventListener('mousemove', async (e) => {
     await onTouchMove(mousePos);
 });
 
-canvas.addEventListener('mouseup', async () => {
-    await onTouchEnd();
+canvas.addEventListener('mouseup', async (e) => {
+    const mousePos = getMousePos(e);
+    await onTouchEnd(mousePos);
 });
 
 canvas.addEventListener('touchstart', (e) => {
@@ -182,8 +207,8 @@ canvas.addEventListener('touchmove', async (e) => {
 
 canvas.addEventListener('touchend', async (e) => {
     if (currentToken)
-    {
-        await onTouchEnd();
+    {   const touchPos = getTouchPos(e);
+        await onTouchEnd(touchPos);
         e.preventDefault(); // Prevent scrolling
     }
 });
@@ -266,11 +291,17 @@ function draw() {
         return;
     }
 
+    if (fogOfWarEnabled && !fog.complete){
+        console.log('Fog of war image not loaded yet.');
+        return;
+    }
     canvas.width = background.width;
     canvas.height = background.height;
     ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear canvas
     ctx.drawImage(background, 0, 0, canvas.width, canvas.height); // Draw background
-    ctx.drawImage(fog, 0, 0, canvas.width, canvas.height); // Draw fog of war
+    if (fogOfWarEnabled){
+        ctx.drawImage(fog, 0, 0, canvas.width, canvas.height); // Draw fog of war
+    }
     if (isGridView) {
         drawGrid(ctx);
     }
@@ -284,6 +315,16 @@ function draw() {
             console.log('Image not loaded yet:', token.img.src);
         }
     });
+
+    if (defogMode && defogStartPosition && lastMovePosition) {
+        console.log('Drawing defog rectangle from', defogStartPosition, 'to', lastMovePosition);
+        ctx.strokeStyle = "white";  // Border color
+        ctx.lineWidth = 2;          // Border width
+        ctx.setLineDash([5, 5]);    // Dashed pattern: 5px dash, 5px gap
+
+        // Draw a rectangle
+        ctx.strokeRect(defogStartPosition.x, defogStartPosition.y, lastMovePosition.x - defogStartPosition.x, lastMovePosition.y - defogStartPosition.y); // x, y, width, height
+    }
 }
 
 function drawGrid(ctx) {
@@ -382,13 +423,64 @@ gridToggle.addEventListener('click', function() {
     } else {
         this.classList.remove('active'); // Remove active class when not selected
     }
+    draw();
+});
+
+document.getElementById('fogger').addEventListener('click', function() {
+    fogOfWarEnabled = !fogOfWarEnabled;
+    if (fogOfWarEnabled) {
+        this.classList.add('active');
+    } else {
+        this.classList.remove('active');
+    }
+    draw();
+});
+
+document.getElementById('defogger').addEventListener('click', function() {
+    defogMode = !defogMode;
+    if (defogMode) {
+        this.classList.add('active');
+    } else {
+        this.classList.remove('active');
+    }
+});
+
+document.getElementById('refogger').addEventListener('click', async function() {
+    const response = await fetch('/api/refog');
+
+    if (!response.ok) {
+        console.error('Failed to refog:', response.statusText);
+    } else {
+        await loadFogOfWar();
+        draw();
+    }
 });
 
 
 // Load tokens when the page is ready
 background.onload = loadTokens;
-setInterval(async () => {
-    await loadFogOfWar();
-    await loadTokenSize();
-    await updateTokenPositions();
-}, 10000); // Call every 5 seconds
+let client_id = null;
+fetch('/api/client_id')
+    .then((response) => {
+        if (!response.ok) {
+            throw new Error('Network response was not ok');
+        }
+        return response.json(); // Return the result of response.json() directly
+    })
+    .then((data) => {
+        console.log('Client ID fetched', data);
+        client_id = data; // Assign the fetched client_id
+        // You can use client_id here
+        setInterval(async () => {
+            if (fog.complete && background.complete) {
+                //await loadWhatsNeeded();
+                //await loadTokens();
+                await loadWhatsNeeded();
+            }
+        }, 500); // Call every 5 seconds
+    })
+    .catch((error) => {
+        console.error('There has been a problem with your fetch operation:', error);
+    });
+
+
