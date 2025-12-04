@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use std::path::{PathBuf, Path};
 use rocket::fs::NamedFile;
 use rocket::serde::{Serialize, Deserialize, json::Json};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use uuid::Uuid;
 
@@ -28,8 +29,9 @@ struct Token {
 
 struct TokenState {
     tokens: Mutex<Vec<Token>>, // Stores token information
-    token_size: Mutex<f32>,
+    token_size: AtomicU32,
     fog: Mutex<RgbaImage>,
+    fog_enabled: AtomicBool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -52,9 +54,12 @@ struct Area {
     start: Point,
     end: Point,
 }
-#[derive(FromForm)]
-struct Upload<'f> {
-    file: TempFile<'f>
+
+#[derive(Responder)]
+#[response(status = 200, content_type = "image/webp")]
+struct FogOfWar{
+    pixels: Vec<u8>,
+    more : Header<'static>,
 }
 
 #[rocket::get("/images/<path..>")]
@@ -95,7 +100,7 @@ fn get_tokens(state: &State<TokenState>) -> Json<Vec<Token>> {
 }
 
 #[rocket::post("/update_tokens", format = "json", data = "<updated_token>")]
-fn update_token_positions(updated_token: Json<Token>, state: &State<TokenState>) -> Json<Vec<Token>> {
+fn update_token_positions(updated_token: Json<Token>, state: &State<TokenState>, clients: &State<ClientStates>) -> Json<Vec<Token>> {
     let mut tokens = state.tokens.lock().unwrap();
     println!("Tokens before update: {:?}", updated_token);
     let token = tokens.iter_mut().find(|token| updated_token.id == token.id);
@@ -103,7 +108,10 @@ fn update_token_positions(updated_token: Json<Token>, state: &State<TokenState>)
         token.x = updated_token.x;
         token.y = updated_token.y;
     }
-     println!("Tokens after update: {:?}", *tokens);
+    println!("Tokens after update: {:?}", *tokens);
+    for (_, client_state) in clients.lock().unwrap().iter_mut() {
+        client_state.token_changed = true;
+    }
 
     Json(tokens.clone()) // Return the updated state
 }
@@ -126,37 +134,52 @@ async fn upload_token(mut file: TempFile<'_>) -> Result<Json<Token>, Status> {
         x: 0.0, // Default position, modify as needed
         y: 0.0,
     };
+
     Ok(Json(new_token)) // Return the newly created token information
 }
 
 #[rocket::post("/token_register", format = "json", data = "<token>")]
-fn token_register(token: Json<Token>, state: &State<TokenState>) -> Status {
+fn token_register(token: Json<Token>, state: &State<TokenState>, clients: &State<ClientStates>) -> Status {
     let mut tokens = state.tokens.lock().unwrap();
     if tokens.iter().any(|t| t.id == token.id) {
         return Status::Conflict; // Token with this ID already exists
     }
     tokens.push(token.into_inner());
+    for (_, client_state) in clients.lock().unwrap().iter_mut() {
+        client_state.token_changed = true;
+    }
     Status::Ok
 }
 
 #[rocket::get("/token_size")]
-fn get_token_size(state: &State<TokenState>) -> Json<f32> {
-    let token_size = state.token_size.lock().unwrap();
-    Json(*token_size)
+fn get_token_size(state: &State<TokenState>) -> Json<u32> {
+    let token_size = state.token_size.load(Ordering::Relaxed);
+    Json(token_size)
 }
 
 #[rocket::post("/token_size", format = "json", data = "<size>")]
-fn set_token_size(size: Json<f32>, state: &State<TokenState>) -> Status {
-    let mut token_size = state.token_size.lock().unwrap();
-    *token_size = *size;
+fn set_token_size(size: Json<u32>, state: &State<TokenState>, clients: &State<ClientStates>) -> Status {
+    state.token_size.store(*size, Ordering::Relaxed);
+    for (_, client_state) in clients.lock().unwrap().iter_mut() {
+        client_state.token_changed = true;
+    }
     Status::Ok
 }
 
-#[derive(Responder)]
-#[response(status = 200, content_type = "image/webp")]
-struct FogOfWar{
-    pixels: Vec<u8>,
-    more : Header<'static>,
+#[rocket::post("/enable_fog", format = "json", data = "<enabled>")]
+fn enable_fog(enabled: Json<bool>, state: &State<TokenState>, clients: &State<ClientStates>) -> Status {
+    if let Ok(_) = state.fog_enabled.compare_exchange(!*enabled, *enabled, Ordering::Acquire, Ordering::Acquire) {
+        for (_, client_state) in clients.lock().unwrap().iter_mut() {
+            client_state.fog_changed = true;
+        }
+    }
+    Status::Ok
+}
+
+#[get("/fog_of_war_enabled")]
+fn fog_of_war_enabled(state: &State<TokenState>) -> Json<bool> {
+    let fog_enabled = state.fog_enabled.load(Ordering::Relaxed);
+    Json(fog_enabled)
 }
 
 #[rocket::get("/fog_of_war")]
@@ -220,7 +243,6 @@ async fn defog_area(area: Json<Area>, state: &State<TokenState>, clients: &State
             state.fog_changed = true;
         });
     }
-    print!("Defogged area: {:?}\n", area);
     Status::Ok
 }
 
@@ -234,6 +256,8 @@ async fn refog_area(state: &State<TokenState>, clients: &State<ClientStates>) ->
             fog.put_pixel(x, y, Rgba([0, 0, 0, 255])); // Set to fully opaque black
         }
     }
+    drop(fog);
+    state.fog_enabled.store(true, Ordering::Relaxed);
     clients.lock().unwrap().iter_mut().for_each(|(_, state)| {
         state.fog_changed = true;
     });
@@ -291,10 +315,10 @@ fn rocket() -> _ {
     ];
     let client_states: ClientStates = Mutex::new(HashMap::new());
     rocket::build()
-        .manage(TokenState { tokens: Mutex::new(initial_tokens), token_size: Mutex::new(50.0), fog: Mutex::new(create_image()) }) // Manage shared state
+        .manage(TokenState { tokens: Mutex::new(initial_tokens), token_size: AtomicU32::new(50), fog: Mutex::new(create_image()), fog_enabled: AtomicBool::new(true) }) // Manage shared state
         .manage(client_states)
         .mount("/", routes![index, static_files, active_map])
-        .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register, get_token_size, set_token_size, fog_of_war, defog_area, get_client_id, get_client_state, refog_area]) 
+        .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register, get_token_size, set_token_size, fog_of_war, defog_area, get_client_id, get_client_state, refog_area, enable_fog, fog_of_war_enabled]) 
         .mount("/", FileServer::new(relative!("static"), Options::None)) // Serve static files
         .configure(rocket::Config::figment().merge(("port", 8001)))
         .configure(rocket::Config::figment().merge(rocket::figment::providers::Toml::file("Rocket.toml")))
