@@ -52,15 +52,45 @@ async function loadTokens() {
     draw(); // Draw the tokens after all images are loaded
 }
 
+function enableFogOfWar(enable){
+    if (enable != fogOfWarEnabled){
+        fogOfWarEnabled = enable;
+        let fogger = document.getElementById('fogger');
+        if (fogOfWarEnabled) {
+            fogger.classList.add('active');
+        } else {
+            fogger.classList.remove('active');
+        }
+        let defogger = document.getElementById('defogger');
+        if (defogMode) {
+            defogger.classList.remove('active');
+            defogMode = false;
+        }  
+        draw(); 
+    }
+}
+
+async function loadFogOfWarSettings(){
+    const response = await fetch('/api/fog_of_war_enabled');
+    fogOfWarEnabled = await response.json();
+    return fogOfWarEnabled;
+}
+
 async function loadWhatsNeeded() {
     let response = await fetch('/api/client_state/' + client_id)
     const clientState = await response.json();
     let change = false;
     console.log('Client state fetched:', clientState);
     if (clientState) {
-        if (clientState.fog_changed && fogOfWarEnabled) {
-            console.log('Fog of war changed, reloading...');
-            await loadFogOfWar();
+        if (clientState.fog_changed) {
+            const newFogEnabledState = await loadFogOfWarSettings();
+            if (newFogEnabledState != fogOfWarEnabled) {
+                enableFogOfWar(newFogEnabledState);
+            }
+            if (fogOfWarEnabled) {
+                console.log('Fog of war changed, reloading...');
+                await loadFogOfWar();
+            }
             change = true;
         }
         if (clientState.token_changed) {
@@ -159,7 +189,7 @@ async function onTouchEnd(position) {
 }
 
 function moveSelectedToken(position) {
-    tokenSize = parseFloat(tokenSizeSlider.value);
+    tokenSize = parseInt(tokenSizeSlider.value);
     if (currentToken && currentToken.isDragging) {
         currentToken.x = position.x - tokenSize / 2;
         currentToken.y = position.y - tokenSize / 2;
@@ -176,6 +206,7 @@ async function releaseSelectedToken() {
 }
 canvas.addEventListener('mousedown', (e) => {
     const mousePos = getMousePos(e);
+    e.preventDefault();
     onTouchStart(mousePos);
 });
 
@@ -276,7 +307,7 @@ function getMousePos(e) {
 }
 
 function isHoveringToken(token, mousePos) {
-    const tokenSize = parseFloat(tokenSizeSlider.value);
+    const tokenSize = parseInt(tokenSizeSlider.value);
     return (
         mousePos.x > token.x &&
         mousePos.x < token.x + tokenSize &&
@@ -397,7 +428,7 @@ tokenSizeSlider.addEventListener('input', async (event) => {
         headers: {
             'Content-Type': 'application/json',
         },
-        body: JSON.stringify(parseFloat(newSize))
+        body: JSON.stringify(parseInt(newSize))
     });
 
     if (!response.ok) {
@@ -433,7 +464,13 @@ document.getElementById('fogger').addEventListener('click', function() {
     } else {
         this.classList.remove('active');
     }
-    draw();
+    fetch ('/api/enable_fog', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(fogOfWarEnabled)
+    });
 });
 
 document.getElementById('defogger').addEventListener('click', function() {
@@ -473,8 +510,6 @@ fetch('/api/client_id')
         // You can use client_id here
         setInterval(async () => {
             if (fog.complete && background.complete) {
-                //await loadWhatsNeeded();
-                //await loadTokens();
                 await loadWhatsNeeded();
             }
         }, 500); // Call every 5 seconds
