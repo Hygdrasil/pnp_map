@@ -1,10 +1,12 @@
 #[macro_use] extern crate rocket;
 
+use image::imageops::FilterType;
 use image::{GenericImageView, ImageBuffer, Rgba, RgbaImage};
 use rocket::figment::providers::Format;
 use rocket::State;
 use rocket::fs::{FileServer, Options, TempFile, relative};
 use rocket::http::{Header, Status};
+use rocket::tokio::fs;
 use rocket::tokio::sync::{Mutex, broadcast};
 use rocket_ws::{Channel, WebSocket};
 use rocket::futures::{SinkExt};
@@ -59,7 +61,7 @@ struct Area {
 
 #[derive(Responder)]
 #[response(status = 200, content_type = "image/webp")]
-struct FogOfWar{
+struct GeneratedImage{
     pixels: Vec<u8>,
     more : Header<'static>,
 }
@@ -83,14 +85,13 @@ async fn static_files(path: PathBuf) -> Option<NamedFile> {
     NamedFile::open(Path::new("static").join(path)).await.ok()
 }
 
-fn active_map_path() -> String {
-    "static/images/image.png".to_string()
+#[rocket::get("/images/active_map")]
+async fn active_map(map: &State<Mutex<String>>) -> Result<NamedFile, Status> {
+    let map = map.lock().await;
+    println!("Serving active map: {}", &*map);
+    NamedFile::open(Path::new("static").join(&*map)).await.map_err(|_| Status::NotFound)
 }
 
-#[rocket::get("/images/active_map")]
-async fn active_map() -> Option<NamedFile> {
-    NamedFile::open(Path::new(&active_map_path())).await.ok()
-}
 #[get("/tokens")]
 async fn get_tokens(state: &State<TokenState>) -> Json<Vec<Token>> {
     let tokens = state.tokens.lock().await;
@@ -177,13 +178,13 @@ fn fog_of_war_enabled(state: &State<TokenState>) -> Json<bool> {
 }
 
 #[rocket::get("/fog_of_war")]
-async fn fog_of_war(state: &State<TokenState>) -> FogOfWar{
+async fn fog_of_war(state: &State<TokenState>) -> GeneratedImage{
     let fog = state.fog.lock().await;
 
     let mut buf: Vec<u8> = Vec::new();
     (*fog).write_to(&mut Cursor::new(&mut buf), image::ImageFormat::WebP).expect("Failed to write image to temporary buffer");
 
-    FogOfWar { pixels: buf, more: Header::new("Cache-Control", "no-cache")}
+    GeneratedImage { pixels: buf, more: Header::new("Cache-Control", "no-cache")}
 }
 
 #[rocket::post("/defog", format = "json", data = "<area>")]
@@ -236,7 +237,7 @@ fn create_image() -> RgbaImage {
     let mut height = 200;
 
     // Load the image
-    match image::open(active_map_path()) {
+    match image::open("static/images/image.png") {
         Ok(image) => {
             (width, height) = image.dimensions();
             width /= FOG_RESOLUTION_REDUCTION;
@@ -292,6 +293,49 @@ fn get_web_socket<'a>(socket: WebSocket,  client_broadcast: &'a State<ClientBroa
     }))
 }
 
+
+#[get("/map_selection")]
+async fn map_selection() -> Result<Json<Vec<String>>, Status> {
+    let path = "static/images";
+    let mut map_thumbnails = Vec::new();
+    match fs::read_dir(path).await {
+        Ok(mut entries) => {
+            while let Some(entry) = entries.next_entry().await.map_err(|_| Status::InternalServerError)? {
+                let file_name = entry.file_name();
+                map_thumbnails.push(file_name.to_string_lossy().to_string());
+            }
+        }
+        Err(e) => eprintln!("Error listing maps: {}", e),
+    }
+    Ok(Json(map_thumbnails))
+}
+
+#[get("/map_token/<path..>")]
+async fn map_token(path: PathBuf) -> Result<GeneratedImage, Status> {
+    let img_path = Path::new("static").join(&path);
+    let img = image::open(img_path).map_err(|_| Status::NotFound)?;
+    let thumbnail_width = 300;
+    let thumbnail_height = 300;
+
+    // Resize the image
+    let thumbnail = img.resize(thumbnail_width, thumbnail_height, FilterType::Nearest);
+    let mut buf: Vec<u8> = Vec::new();
+    thumbnail.write_to(&mut Cursor::new(&mut buf), image::ImageFormat::WebP).expect("Failed to write image to temporary buffer");
+
+    Ok(GeneratedImage { pixels: buf, more: Header::new("Cache-Control", "no-cache")})
+}
+
+#[rocket::post("/select_map/<map_name>")]
+async fn select_map(map_name: &str, map: &State<Mutex<String>>,  client_broadcast: &State<ClientBroadcast>) -> Result<(), Status> {
+    let mut map_lock = map.lock().await;
+    *map_lock = format!("images/{}", map_name);
+    drop(map_lock);
+    let _ = client_broadcast.send(
+        serde_json::to_string(&ClientUpdate::Background(format!("/images/{}", map_name)))
+        .map_err(|_| Status::InternalServerError)?);
+    Ok(())
+}
+
 #[rocket::launch]
 fn rocket() -> _ {
     let initial_tokens = vec![
@@ -300,12 +344,15 @@ fn rocket() -> _ {
     ];
     let client_states: ClientStates = Mutex::new(HashMap::new());
     let (client_broadcast, _) = broadcast::channel::<String>(32);
+    let map = Mutex::new(String::from("images/image.png"));
     rocket::build()
         .manage(TokenState { tokens: Mutex::new(initial_tokens), token_size: AtomicU32::new(50), fog: Mutex::new(create_image()), fog_enabled: AtomicBool::new(true) }) // Manage shared state
         .manage(client_states)
         .manage(client_broadcast)
+        .manage(map)
         .mount("/", routes![index, static_files, active_map])
-        .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register, get_token_size, set_token_size, fog_of_war, defog_area, get_client_id, refog_area, enable_fog, fog_of_war_enabled, get_web_socket]) 
+        .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register, get_token_size, set_token_size, fog_of_war, defog_area, get_client_id, refog_area, enable_fog, fog_of_war_enabled, get_web_socket, select_map]) 
+        .mount("/select_map", routes![map_selection, map_token])
         .mount("/", FileServer::new(relative!("static"), Options::None)) // Serve static files
         .configure(rocket::Config::figment().merge(("port", 8001)))
         .configure(rocket::Config::figment().merge(rocket::figment::providers::Toml::file("Rocket.toml")))

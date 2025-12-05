@@ -5,16 +5,34 @@ tokenSizeSlider.value = loadTokenSize();
 
 // Load background image
 const background = new Image();
-background.src = 'images/active_map';
+background.src = 'images/active_map'+ '?' + escape(new Date()); // Prevent caching;
 let fog = new Image();
 fog.src = 'api/fog_of_war';
 
 // Array to hold multiple tokens
 let tokens = new Map();
 let currentToken = null;
+const gridToggler = document.getElementById('gridToggle');
 let isGridView = false;
-let fogOfWarEnabled = true;
-let defogMode = false;
+const fogToggler = document.getElementById('fogger');
+let fogEnabled = true;
+async function updateFogToggler() {
+    try {
+        const response = await fetch('/api/fog_of_war_enabled');
+        const data = await response.json();
+        
+        // Assuming the API returns { enabled: true/false }
+        console.log('Fog of war enabled status:', data);
+        enableFogOfWar(data);
+    } catch (error) {
+        console.error('Error fetching fog of war status:', error);
+        fogEnabled = true; // or handle error as you see fit
+    }
+}
+
+// Call the function to update the fog toggler
+updateFogToggler();
+const defogger = document.getElementById('defogger');
 let defogStartPosition = null;
 let lastMovePosition = null;
 
@@ -54,10 +72,10 @@ async function loadTokens() {
 }
 
 async function updateFog(enabled) {
-    if (enabled != fogOfWarEnabled){
+    if (enabled != fogEnabled){
         enableFogOfWar(enabled);
     }
-    if (fogOfWarEnabled) {
+    if (fogEnabled) {
         await loadFogOfWar();
     }
     draw();
@@ -65,26 +83,18 @@ async function updateFog(enabled) {
 }
 
 function enableFogOfWar(enable){
-    if (enable != fogOfWarEnabled){
-        fogOfWarEnabled = enable;
-        let fogger = document.getElementById('fogger');
-        if (fogOfWarEnabled) {
-            fogger.classList.add('active');
+    if (enable != fogEnabled){
+        fogEnabled = enable;
+        if (fogEnabled) {
+            fogToggler.classList.add('active');
         } else {
-            fogger.classList.remove('active');
+            fogToggler.classList.remove('active');
         }
-        let defogger = document.getElementById('defogger');
-        if (defogMode) {
+        if (defogger.value) {
             defogger.classList.remove('active');
-            defogMode = false;
+            defogger.value = false;
         }  1
     }
-}
-
-async function loadFogOfWarSettings(){
-    const response = await fetch('/api/fog_of_war_enabled');
-    fogOfWarEnabled = await response.json();
-    return fogOfWarEnabled;
 }
 
 async function loadFogOfWar() {
@@ -122,7 +132,7 @@ function selectTokenAtPosition(position) {
 }
 
 function onTouchStart(position) {
-    if (defogMode) {
+    if (defogger.value) {
         defogStartPosition = position;
     } else {
         selectTokenAtPosition(position);
@@ -130,7 +140,7 @@ function onTouchStart(position) {
 }
 
 async function updateFogOfWare(area) {
-    if (!fogOfWarEnabled || !defogStartPosition || !defogMode) {
+    if (!fogEnabled || !defogStartPosition || !defogger.value) {
         return;
     }
 
@@ -152,7 +162,7 @@ async function updateFogOfWare(area) {
 
 
 async function onTouchMove(position) {
-    if (defogMode) {
+    if (defogger.value) {
         lastMovePosition = position;
         draw();
     } else {
@@ -161,7 +171,7 @@ async function onTouchMove(position) {
 }
 
 async function onTouchEnd(position) {
-    if (defogMode) {
+    if (defogger.value && defogStartPosition) {
         area = {start: defogStartPosition, end: position};
         await updateFogOfWare(area);
         defogStartPosition = null;
@@ -294,7 +304,7 @@ function draw() {
         return;
     }
 
-    if (fogOfWarEnabled && !fog.complete){
+    if (fogEnabled && !fog.complete){
         console.log('Fog of war image not loaded yet.');
         return;
     }
@@ -302,7 +312,8 @@ function draw() {
     canvas.height = background.height;
     ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear canvas
     ctx.drawImage(background, 0, 0, canvas.width, canvas.height); // Draw background
-    if (fogOfWarEnabled){
+    console.log("fogToggler value:", fogEnabled);
+    if (fogEnabled) {
         ctx.drawImage(fog, 0, 0, canvas.width, canvas.height); // Draw fog of war
     }
     if (isGridView) {
@@ -319,7 +330,7 @@ function draw() {
         }
     });
 
-    if (defogMode && defogStartPosition && lastMovePosition) {
+    if (defogger.value && defogStartPosition && lastMovePosition) {
         console.log('Drawing defog rectangle from', defogStartPosition, 'to', lastMovePosition);
         ctx.strokeStyle = "white";  // Border color
         ctx.lineWidth = 2;          // Border width
@@ -417,6 +428,7 @@ async function loadTokenSize() {
 
 const gridToggle = document.getElementById('gridToggle');
 gridToggle.addEventListener('click', function() {
+    gridToggle.value = !gridToggle.value;
     isGridView = !isGridView ; // Toggle the state
     const tokenContainer = document.getElementById('tokenContainer');
 
@@ -429,25 +441,30 @@ gridToggle.addEventListener('click', function() {
     draw();
 });
 
-document.getElementById('fogger').addEventListener('click', function() {
-    fogOfWarEnabled = !fogOfWarEnabled;
-    if (fogOfWarEnabled) {
+fogToggler.addEventListener('click', function() {
+    foggerActive = false;
+    if (!(fogEnabled)) {
         this.classList.add('active');
+        foggerActive = true;
     } else {
         this.classList.remove('active');
+        foggerActive = false;
     }
+    fogEnabled = foggerActive;
+    console.log('Setting fog of war to:', foggerActive, fogEnabled);
     fetch ('/api/enable_fog', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
         },
-        body: JSON.stringify(fogOfWarEnabled)
+        body: JSON.stringify(foggerActive)
     });
+    draw();
 });
 
-document.getElementById('defogger').addEventListener('click', function() {
-    defogMode = !defogMode;
-    if (defogMode) {
+defogger.addEventListener('click', function() {
+    defogger.value = !defogger.value;
+    if (defogger.value) {
         this.classList.add('active');
     } else {
         this.classList.remove('active');
@@ -464,6 +481,13 @@ document.getElementById('refogger').addEventListener('click', async function() {
         draw();
     }
 });
+
+function updateBackground(src) {
+    background.src = src + '?' + escape(new Date()); // Prevent caching
+    background.onload = () => {
+        draw();
+    };
+}
 
 
 let client_id = null;
@@ -488,7 +512,7 @@ const connectWebSocket = () => {
             updateFog(update.Fog);
         }
         if (update.Background !== undefined) {
-            handleBackground(update.Background);
+            updateBackground(update.Background);
         }
         if (update.Token !== undefined) {
             updateToken(update.Token);
