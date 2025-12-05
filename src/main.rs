@@ -5,10 +5,11 @@ use rocket::figment::providers::Format;
 use rocket::State;
 use rocket::fs::{FileServer, Options, TempFile, relative};
 use rocket::http::{Header, Status};
+use rocket::tokio::sync::{Mutex, broadcast};
+use rocket_ws::{Channel, WebSocket};
+use rocket::futures::{SinkExt};
 use std::collections::HashMap;
 use std::io::Cursor;
-use std::str::FromStr;
-use std::sync::Mutex;
 
 use std::path::{PathBuf, Path};
 use rocket::fs::NamedFile;
@@ -18,6 +19,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use uuid::Uuid;
 
 const FOG_RESOLUTION_REDUCTION: u32 = 10; 
+type ClientBroadcast = broadcast::Sender<String>;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct Token {
@@ -62,15 +64,12 @@ struct FogOfWar{
     more : Header<'static>,
 }
 
-#[rocket::get("/images/<path..>")]
-pub async fn images(path: PathBuf) -> Option<NamedFile> {
-    let mut path = Path::new(relative!("static/images")).join(path);
-    print!("Serving file: {:?}", path);
-    if path.is_dir() {
-        path.push("index.html");
-    }
-
-    NamedFile::open(path).await.ok()
+#[derive(Serialize, Deserialize, Debug)]
+enum ClientUpdate {
+    Fog(bool), // true = enabled, false = disabled
+    Background(String), // Path to background image
+    Token(Token), // Updated token positions
+    TokenSize(u32), // Updated token size
 }
 
 #[get("/")]
@@ -93,15 +92,15 @@ async fn active_map() -> Option<NamedFile> {
     NamedFile::open(Path::new(&active_map_path())).await.ok()
 }
 #[get("/tokens")]
-fn get_tokens(state: &State<TokenState>) -> Json<Vec<Token>> {
-    let tokens = state.tokens.lock().unwrap();
+async fn get_tokens(state: &State<TokenState>) -> Json<Vec<Token>> {
+    let tokens = state.tokens.lock().await;
     println!("Getting tokens: {:?}", *tokens);
     Json(tokens.clone())
 }
 
-#[rocket::post("/update_tokens", format = "json", data = "<updated_token>")]
-fn update_token_positions(updated_token: Json<Token>, state: &State<TokenState>, clients: &State<ClientStates>) -> Json<Vec<Token>> {
-    let mut tokens = state.tokens.lock().unwrap();
+#[rocket::post("/update_token", format = "json", data = "<updated_token>")]
+async fn update_token_positions(updated_token: Json<Token>, state: &State<TokenState>, client_broadcast: &State<ClientBroadcast>) -> Json<Vec<Token>> {
+    let mut tokens = state.tokens.lock().await;
     println!("Tokens before update: {:?}", updated_token);
     let token = tokens.iter_mut().find(|token| updated_token.id == token.id);
     if let Some(token) = token {
@@ -109,9 +108,8 @@ fn update_token_positions(updated_token: Json<Token>, state: &State<TokenState>,
         token.y = updated_token.y;
     }
     println!("Tokens after update: {:?}", *tokens);
-    for (_, client_state) in clients.lock().unwrap().iter_mut() {
-        client_state.token_changed = true;
-    }
+    let message = serde_json::to_string(&ClientUpdate::Token(updated_token.into_inner())).expect("Failed to serialize token update message");
+    let _ = client_broadcast.send(message);
 
     Json(tokens.clone()) // Return the updated state
 }
@@ -119,35 +117,33 @@ fn update_token_positions(updated_token: Json<Token>, state: &State<TokenState>,
 
 #[rocket::post("/upload_token", data = "<file>")]
 async fn upload_token(mut file: TempFile<'_>) -> Result<Json<Token>, Status> {
-
-    // Create the directory if it doesn't exist
     let id = Uuid::new_v4();
-    let token_image_path = Path::new("token_images").join(format!("{}.png", id)); // Use a unique naming scheme in practice
+    let token_image_path = Path::new("token_images").join(format!("{}.png", id));
     let token_server_path = Path::new("static").join(token_image_path.clone());
 
-    file.copy_to(token_server_path).await.map_err(|_| Status::InternalServerError)?; // Save the uploaded file
+    file.copy_to(token_server_path).await.map_err(|_| Status::InternalServerError)?;
 
-    // Create a new token and add it to the state
     let new_token = Token {
-        path: token_image_path.to_str().unwrap().to_string(), // Use a unique path or modify logic for unique names
+        path: token_image_path.to_str().ok_or(Status::InternalServerError)?.to_string(),
         id: id,
-        x: 0.0, // Default position, modify as needed
+        x: 0.0, 
         y: 0.0,
     };
 
-    Ok(Json(new_token)) // Return the newly created token information
+    Ok(Json(new_token)) 
 }
 
 #[rocket::post("/token_register", format = "json", data = "<token>")]
-fn token_register(token: Json<Token>, state: &State<TokenState>, clients: &State<ClientStates>) -> Status {
-    let mut tokens = state.tokens.lock().unwrap();
+async fn token_register(token: Json<Token>, state: &State<TokenState>, client_broadcast: &State<ClientBroadcast>) -> Status {
+    let mut tokens = state.tokens.lock().await;
     if tokens.iter().any(|t| t.id == token.id) {
-        return Status::Conflict; // Token with this ID already exists
+        return Status::Conflict; 
     }
-    tokens.push(token.into_inner());
-    for (_, client_state) in clients.lock().unwrap().iter_mut() {
-        client_state.token_changed = true;
-    }
+    let token = token.into_inner();
+    tokens.push(token.clone());
+
+    let message = serde_json::to_string(&ClientUpdate::Token(token)).expect("Failed to serialize token update message");
+    let _ = client_broadcast.send(message);
     Status::Ok
 }
 
@@ -158,20 +154,18 @@ fn get_token_size(state: &State<TokenState>) -> Json<u32> {
 }
 
 #[rocket::post("/token_size", format = "json", data = "<size>")]
-fn set_token_size(size: Json<u32>, state: &State<TokenState>, clients: &State<ClientStates>) -> Status {
+async fn set_token_size(size: Json<u32>, state: &State<TokenState>, client_broadcast: &State<ClientBroadcast>) -> Status {
     state.token_size.store(*size, Ordering::Relaxed);
-    for (_, client_state) in clients.lock().unwrap().iter_mut() {
-        client_state.token_changed = true;
-    }
+    let message = serde_json::to_string(&ClientUpdate::TokenSize(*size)).expect("Failed to serialize token size update message");
+    let _ = client_broadcast.send(message);
     Status::Ok
 }
 
 #[rocket::post("/enable_fog", format = "json", data = "<enabled>")]
-fn enable_fog(enabled: Json<bool>, state: &State<TokenState>, clients: &State<ClientStates>) -> Status {
+async fn enable_fog(enabled: Json<bool>, state: &State<TokenState>, client_broadcast: &State<ClientBroadcast>) -> Status {
     if let Ok(_) = state.fog_enabled.compare_exchange(!*enabled, *enabled, Ordering::Acquire, Ordering::Acquire) {
-        for (_, client_state) in clients.lock().unwrap().iter_mut() {
-            client_state.fog_changed = true;
-        }
+        let message = serde_json::to_string(&ClientUpdate::Fog(*enabled)).expect("Failed to serialize fog update message");
+        let _ = client_broadcast.send(message);
     }
     Status::Ok
 }
@@ -184,41 +178,17 @@ fn fog_of_war_enabled(state: &State<TokenState>) -> Json<bool> {
 
 #[rocket::get("/fog_of_war")]
 async fn fog_of_war(state: &State<TokenState>) -> FogOfWar{
-    let fog = state.fog.lock().unwrap();
+    let fog = state.fog.lock().await;
 
-
-    // Create a cursor to hold the output PNG bytes
     let mut buf: Vec<u8> = Vec::new();
-    (*fog)
-        .write_to(&mut Cursor::new(&mut buf), image::ImageFormat::WebP).unwrap();
+    (*fog).write_to(&mut Cursor::new(&mut buf), image::ImageFormat::WebP).expect("Failed to write image to temporary buffer");
 
     FogOfWar { pixels: buf, more: Header::new("Cache-Control", "no-cache")}
 }
 
-#[rocket::get("/client_state/<client_id>")]
-fn get_client_state<'a>(client_id: &'a str, clients: &State<ClientStates>) -> Json<Option<ClientState>> {
-    let clients_copy = clients.lock().unwrap();
-    
-    if let Ok(uuid) = Uuid::from_str(client_id) {
-        let value = clients_copy.get(&uuid);
-        if let Some(state) = value {
-            print!("Client state for {}: {:?}\n", client_id, state);
-            let result  = Json(Some(state.clone()));
-            drop(clients_copy); // Release the lock before acquiring it again for mutation
-            let mut clients = clients.lock().unwrap();
-            let state = clients.get_mut(&uuid).unwrap();
-            state.fog_changed = false;
-            state.token_changed = false;
-            state.background_changed = false;
-            return result;
-        }
-    }
-    return Json(None);
-}
-
 #[rocket::post("/defog", format = "json", data = "<area>")]
-async fn defog_area(area: Json<Area>, state: &State<TokenState>, clients: &State<ClientStates>) -> Status {
-    let mut fog = state.fog.lock().unwrap();
+async fn defog_area(area: Json<Area>, state: &State<TokenState>, client_broadcast: &State<ClientBroadcast>) -> Status {
+    let mut fog = state.fog.lock().await;
     let scaled_area = Area{
         start: Point { x: area.start.x / FOG_RESOLUTION_REDUCTION, y: area.start.y / FOG_RESOLUTION_REDUCTION },
         end: Point { x: area.end.x / FOG_RESOLUTION_REDUCTION, y: area.end.y / FOG_RESOLUTION_REDUCTION }
@@ -239,28 +209,24 @@ async fn defog_area(area: Json<Area>, state: &State<TokenState>, clients: &State
         }
     }
     if change {
-        clients.lock().unwrap().iter_mut().for_each(|(_, state)| {
-            state.fog_changed = true;
-        });
+        let message = serde_json::to_string(&ClientUpdate::Fog(true)).expect("Failed to serialize fog update message");
+        let _ = client_broadcast.send(message);
     }
     Status::Ok
 }
 
 
 #[rocket::get("/refog")]
-async fn refog_area(state: &State<TokenState>, clients: &State<ClientStates>) -> Status {
-    let mut fog = state.fog.lock().unwrap();
-    let (width, height) = fog.dimensions();
-    for y in 0..height {
-        for x in 0..width {
-            fog.put_pixel(x, y, Rgba([0, 0, 0, 255])); // Set to fully opaque black
-        }
-    }
+async fn refog_area(state: &State<TokenState>, client_broadcast: &State<ClientBroadcast>) -> Status {
+    let mut fog = state.fog.lock().await;
+    (*fog).pixels_mut().for_each(|pixel| {
+        *pixel = Rgba([0, 0, 0, 255]);
+    });
     drop(fog);
     state.fog_enabled.store(true, Ordering::Relaxed);
-    clients.lock().unwrap().iter_mut().for_each(|(_, state)| {
-        state.fog_changed = true;
-    });
+    let message = serde_json::to_string(&ClientUpdate::Fog(true)).expect("Failed to serialize fog update message");
+    let _ = client_broadcast.send(message);
+    
     Status::Ok
 }
 
@@ -277,27 +243,21 @@ fn create_image() -> RgbaImage {
             height /= FOG_RESOLUTION_REDUCTION;
         }
         Err(e) => {
-            eprintln!("Failed to load image: {}", e);
+            eprintln!("Failed to load image: {}\n will fallback to default size", e);
         }
     };
-
-    // Get dimensions
-
-    // Create a new RGBA image
     let mut img: RgbaImage = ImageBuffer::new(width, height);
 
-    // Set pixels: half transparent, half black
-    for y in 0..height {
-        for x in 0..width {
-                img.put_pixel(x, y, Rgba([0, 0, 0, 255])); // Black pixel
-        }
-    }
+    img.pixels_mut().for_each(|pixel| {
+        *pixel = Rgba([0, 0, 0, 255]); // Black pixel
+    });
+
     img
 }
 
 #[rocket::get("/client_id")]
-fn get_client_id(state: &State<ClientStates>) -> Json<Uuid> {
-    let mut client_states = state.lock().unwrap();
+async fn get_client_id(state: &State<ClientStates>) -> Json<Uuid> {
+    let mut client_states = state.lock().await;
     let client_id = Uuid::new_v4();
     client_states.insert(client_id, ClientState {
         token_changed: true,
@@ -307,6 +267,31 @@ fn get_client_id(state: &State<ClientStates>) -> Json<Uuid> {
     Json(client_id)
 }
 
+#[get("/ws")]
+fn get_web_socket<'a>(socket: WebSocket,  client_broadcast: &'a State<ClientBroadcast>) -> Channel<'a> {
+    let mut server_receiver = client_broadcast.subscribe();
+    socket.channel(move |mut stream_to_client: rocket_ws::stream::DuplexStream| Box::pin(async move {
+        loop {
+            match server_receiver.recv().await {
+                Ok(message) => {
+                    let _ = stream_to_client.send(rocket_ws::Message::text(message)).await;
+                }
+                Err(error) => {
+                    if error == broadcast::error::RecvError::Closed {
+                        println!("WebSocket connection closed");
+                        break;
+                    } else {
+                        eprintln!("WebSocket receive error: {}", error);
+                    }
+                    break;
+                }
+            }
+        }
+
+        Ok(())
+    }))
+}
+
 #[rocket::launch]
 fn rocket() -> _ {
     let initial_tokens = vec![
@@ -314,11 +299,13 @@ fn rocket() -> _ {
         Token { path: String::from("/token/elvion_token.png"), id: Uuid::new_v4(), x: 200.0, y: 200.0 },
     ];
     let client_states: ClientStates = Mutex::new(HashMap::new());
+    let (client_broadcast, _) = broadcast::channel::<String>(32);
     rocket::build()
         .manage(TokenState { tokens: Mutex::new(initial_tokens), token_size: AtomicU32::new(50), fog: Mutex::new(create_image()), fog_enabled: AtomicBool::new(true) }) // Manage shared state
         .manage(client_states)
+        .manage(client_broadcast)
         .mount("/", routes![index, static_files, active_map])
-        .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register, get_token_size, set_token_size, fog_of_war, defog_area, get_client_id, get_client_state, refog_area, enable_fog, fog_of_war_enabled]) 
+        .mount("/api", routes![get_tokens, update_token_positions, upload_token, token_register, get_token_size, set_token_size, fog_of_war, defog_area, get_client_id, refog_area, enable_fog, fog_of_war_enabled, get_web_socket]) 
         .mount("/", FileServer::new(relative!("static"), Options::None)) // Serve static files
         .configure(rocket::Config::figment().merge(("port", 8001)))
         .configure(rocket::Config::figment().merge(rocket::figment::providers::Toml::file("Rocket.toml")))

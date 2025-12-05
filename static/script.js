@@ -19,23 +19,23 @@ let defogStartPosition = null;
 let lastMovePosition = null;
 
 function addToken(token){
-    const tokenImage = new Image();
-    tokenImage.src = token.path; // Set each token's image path
-    tokens.set(token.id, {
-        x: token.x, // Random starting position
-        y: token.y,
-        id: token.id,
-        isDragging: false,
-        img: tokenImage
-    });
     return new Promise((resolve, reject) => {
+        const tokenImage = new Image();
         tokenImage.onload = () => {
-            resolve(); // Resolve the promise when the image is loaded
+            tokens.set(token.id, {
+                x: token.x,
+                y: token.y,
+                id: token.id,
+                isDragging: false,
+                img: tokenImage
+            });
             console.log('Loaded image for token:', token.id);
+            resolve(); // Resolve the promise when the image is loaded
         }
         tokenImage.onerror = () => {
             reject(new Error(`Failed to load image at ${token.path}`)); // Reject on image load error
         };
+        tokenImage.src = token.path; 
     });
 }
 
@@ -44,12 +44,24 @@ async function loadTokens() {
     const response = await fetch('/api/tokens');
     const tokenData = await response.json();
     
-    const loadPromises = tokenData.map(data => {addToken(data);});
+    const loadPromises = tokenData.map(data => addToken(data));
 
     
     // Wait for all images to load before drawing
     await Promise.all(loadPromises);
     draw(); // Draw the tokens after all images are loaded
+    console.log('All token images loaded.');
+}
+
+async function updateFog(enabled) {
+    if (enabled != fogOfWarEnabled){
+        enableFogOfWar(enabled);
+    }
+    if (fogOfWarEnabled) {
+        await loadFogOfWar();
+    }
+    draw();
+
 }
 
 function enableFogOfWar(enable){
@@ -65,8 +77,7 @@ function enableFogOfWar(enable){
         if (defogMode) {
             defogger.classList.remove('active');
             defogMode = false;
-        }  
-        draw(); 
+        }  1
     }
 }
 
@@ -74,34 +85,6 @@ async function loadFogOfWarSettings(){
     const response = await fetch('/api/fog_of_war_enabled');
     fogOfWarEnabled = await response.json();
     return fogOfWarEnabled;
-}
-
-async function loadWhatsNeeded() {
-    let response = await fetch('/api/client_state/' + client_id)
-    const clientState = await response.json();
-    let change = false;
-    console.log('Client state fetched:', clientState);
-    if (clientState) {
-        if (clientState.fog_changed) {
-            const newFogEnabledState = await loadFogOfWarSettings();
-            if (newFogEnabledState != fogOfWarEnabled) {
-                enableFogOfWar(newFogEnabledState);
-            }
-            if (fogOfWarEnabled) {
-                console.log('Fog of war changed, reloading...');
-                await loadFogOfWar();
-            }
-            change = true;
-        }
-        if (clientState.token_changed) {
-            await updateTokenPositions();
-            await loadTokenSize();
-            change = true;
-        }
-    }
-    if (change) {
-        draw();
-    }
 }
 
 async function loadFogOfWar() {
@@ -200,7 +183,7 @@ function moveSelectedToken(position) {
 async function releaseSelectedToken() {
     if (currentToken) {
         currentToken.isDragging = false;
-        await updateToken(currentToken);
+        await postToken(currentToken);
     }
     currentToken = null; // Reset currentToken
 }
@@ -245,7 +228,7 @@ canvas.addEventListener('touchend', async (e) => {
 });
 
 
-async function updateToken(token) {
+async function postToken(token) {
     // Check if the token is valid and has changed position
     if (token) {
 
@@ -256,7 +239,7 @@ async function updateToken(token) {
             path : token.img.src
         }
         console.log('Updating token position to: {}', updatedToken);
-        const response = await fetch('/api/update_tokens', {
+        const response = await fetch('/api/update_token', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -273,27 +256,16 @@ async function updateToken(token) {
     }
 }
 
-async function updateTokenPositions() {
-    const response = await fetch('/api/tokens');
-    const updatedTokens = await response.json();
-
-    // Update the positions of all tokens
-    let promises = [];
-    updatedTokens.forEach(token => {
-        const existingToken = tokens.get(token.id);
-        if (existingToken) {
-            if (currentToken !== existingToken) {
-                existingToken.x = token.x;
-                existingToken.y = token.y;
-            }
+async function updateToken(token) {
+    const existingToken = tokens.get(token.id);
+    if (existingToken) {
+        if (currentToken !== existingToken) {
+            existingToken.x = token.x;
+            existingToken.y = token.y;
         }
-        else {
-            let p = addToken(token);
-            console.log('Adding new token from server:', token);
-            promises.push(p);
-        }
-    });
-    await Promise.all(promises);
+    } else {
+        await addToken(token);
+    }
     draw();
 }
 
@@ -494,9 +466,43 @@ document.getElementById('refogger').addEventListener('click', async function() {
 });
 
 
-// Load tokens when the page is ready
-background.onload = loadTokens;
 let client_id = null;
+
+const connectWebSocket = () => {
+    const protocol = window.location.protocol === "ws:" ? "ws:" : "wss:";
+    const host = window.location.host;
+    const socketUrl = `${protocol}//${host}/api/ws`;
+
+    console.log("Connecting to WebSocket server at:", socketUrl);
+    const socket = new WebSocket(socketUrl);
+
+    socket.onopen = function() {
+        console.log("Connected to the WebSocket server.");
+        socket.send("Hello, server!");
+    };
+
+    socket.onmessage = function(event) {
+        console.log("Message from server ", event.data);
+        const update = JSON.parse(event.data);
+        if (update.Fog !== undefined) {
+            updateFog(update.Fog);
+        }
+        if (update.Background !== undefined) {
+            handleBackground(update.Background);
+        }
+        if (update.Token !== undefined) {
+            updateToken(update.Token);
+        }
+        if (update.TokenSize !== undefined) {
+            tokenSizeSlider.value = update.TokenSize;
+            draw();
+        }
+    };
+
+    socket.onclose = function() {
+        console.log("Disconnected from WebSocket server.");
+    };
+};
 fetch('/api/client_id')
     .then((response) => {
         if (!response.ok) {
@@ -504,15 +510,11 @@ fetch('/api/client_id')
         }
         return response.json(); // Return the result of response.json() directly
     })
-    .then((data) => {
+    .then(async (data) => {
         console.log('Client ID fetched', data);
         client_id = data; // Assign the fetched client_id
-        // You can use client_id here
-        setInterval(async () => {
-            if (fog.complete && background.complete) {
-                await loadWhatsNeeded();
-            }
-        }, 500); // Call every 5 seconds
+        connectWebSocket();
+        await loadTokens();
     })
     .catch((error) => {
         console.error('There has been a problem with your fetch operation:', error);
