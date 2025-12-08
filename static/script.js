@@ -8,6 +8,9 @@ const background = new Image();
 background.src = 'images/active_map'+ '?' + escape(new Date()); // Prevent caching;
 let fog = new Image();
 fog.src = 'api/fog_of_war';
+fog.onload = () => {
+    draw();
+};
 
 // Array to hold multiple tokens
 let tokens = new Map();
@@ -343,7 +346,7 @@ function draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear canvas
     ctx.drawImage(background, 0, 0, canvas.width, canvas.height); // Draw background
     console.log("fogToggler value:", fogEnabled);
-    if (fogEnabled) {
+    if (fogEnabled && fog.complete) {
         ctx.drawImage(fog, 0, 0, canvas.width, canvas.height); // Draw fog of war
     }
     if (isGridView) {
@@ -520,9 +523,6 @@ function updateBackground(src) {
     };
 }
 
-
-let client_id = null;
-
 const connectWebSocket = () => {
     const protocol = window.location.protocol === "ws:" ? "ws:" : "wss:";
     const host = window.location.host;
@@ -559,21 +559,10 @@ const connectWebSocket = () => {
     };
 };
 
-fetch('/api/client_id')
-    .then((response) => {
-        if (!response.ok) {
-            throw new Error('Network response was not ok');
-        }
-        return response.json(); // Return the result of response.json() directly
-    })
-    .then(async (data) => {
-        console.log('Client ID fetched', data);
-        client_id = data; // Assign the fetched client_id
-        connectWebSocket();
-        await loadTokens();
-    })
-    .catch((error) => {
-        console.error('There has been a problem with your fetch operation:', error);
-    });
 
+connectWebSocket();
+Promise.resolve(loadTokens()).then(() => {
+    console.log('All tokens loaded and drawn.');
+    draw();
+});
 
