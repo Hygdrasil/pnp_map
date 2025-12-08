@@ -41,6 +41,7 @@ function addToken(token){
     return new Promise((resolve, reject) => {
         const tokenImage = new Image();
         tokenImage.onload = () => {
+            
             tokens.set(token.id, {
                 x: token.x,
                 y: token.y,
@@ -112,11 +113,38 @@ async function loadFogOfWar() {
     await Promise.all([p]);
 }
 
+function toRelativeCanvasPosition(absPosition) {
+    const canvasRect = canvas.getBoundingClientRect();
+    return {
+        x: absPosition.x / canvasRect.width,
+        y: absPosition.y / canvasRect.height
+    };
+}
+
+function toAbsoluteCanvasPosition(relativePosition) {
+    const canvasRect = canvas.getBoundingClientRect();
+    return {
+        x: relativePosition.x * canvasRect.width,
+        y: relativePosition.y * canvasRect.height
+    };
+}
+
 function getTouchPos(e) {
     return {
         x: e.touches[0].clientX - canvas.getBoundingClientRect().left,
         y: e.touches[0].clientY - canvas.getBoundingClientRect().top
     };
+}
+
+function getRevativeTokenPosition(mousePosition) {
+    const tokenSize = parseInt(tokenSizeSlider.value);
+    const relativeTokenWidth = tokenSize / canvas.width;
+    const relativeTokenHeight = tokenSize / canvas.height;
+    let tokenX = mousePosition.x - relativeTokenWidth / 2;
+    tokenX = Math.max(0, Math.min(tokenX, 1 - relativeTokenWidth));
+    let tokenY = mousePosition.y - relativeTokenHeight / 2;
+    tokenY = Math.max(0, Math.min(tokenY, 1 - relativeTokenHeight));
+    return {x: tokenX, y: tokenY};
 }
 
 // Move events 
@@ -150,7 +178,7 @@ async function updateFogOfWare(area) {
         headers: {
             'Content-Type': 'application/json',
         },
-        body: JSON.stringify({start: {x: parseInt(area.start.x), y: parseInt(area.start.y)}, end: {x: parseInt(area.end.x), y: parseInt(area.end.y)}}) // Send updated token position in an array
+        body: JSON.stringify(area) // Send updated token position in an array
     });
 
     if (!response.ok) {
@@ -182,11 +210,11 @@ async function onTouchEnd(position) {
     }
 }
 
-function moveSelectedToken(position) {
-    tokenSize = parseInt(tokenSizeSlider.value);
+function moveSelectedToken(mousePosition) {
     if (currentToken && currentToken.isDragging) {
-        currentToken.x = position.x - tokenSize / 2;
-        currentToken.y = position.y - tokenSize / 2;
+        const newPosition = getRevativeTokenPosition(mousePosition);
+        currentToken.x = newPosition.x;
+        currentToken.y = newPosition.y;
         draw();
     }
 }
@@ -215,6 +243,7 @@ canvas.addEventListener('mouseup', async (e) => {
 });
 
 canvas.addEventListener('touchstart', (e) => {
+    console.log('Touch start event detected.');
     const touchPos = getTouchPos(e);
     if (onTouchStart(touchPos))
     {
@@ -242,9 +271,7 @@ canvas.addEventListener('touchend', async (e) => {
 
 
 async function postToken(token) {
-    // Check if the token is valid and has changed position
     if (token) {
-
         const updatedToken = {
             x : token.x,
             y : token.y,
@@ -257,14 +284,11 @@ async function postToken(token) {
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify(updatedToken) // Send updated token position in an array
+            body: JSON.stringify(updatedToken)
         });
 
         if (!response.ok) {
             console.error('Failed to update token position:', response.statusText);
-        } else {
-            const updatedData = await response.json();
-            // Optionally handle server response data
         }
     }
 }
@@ -285,19 +309,22 @@ async function updateToken(token) {
 // Helper functions
 function getMousePos(e) {
     const rect = canvas.getBoundingClientRect();
-    return {
+    const mousePosition = {
         x: e.clientX - rect.left,
         y: e.clientY - rect.top
     };
+    return toRelativeCanvasPosition(mousePosition);
 }
 
 function isHoveringToken(token, mousePos) {
     const tokenSize = parseInt(tokenSizeSlider.value);
+    const relativeTokenWidth = tokenSize / canvas.width;
+    const relativeTokenHeight = tokenSize / canvas.height;
     return (
         mousePos.x > token.x &&
-        mousePos.x < token.x + tokenSize &&
+        mousePos.x < token.x + relativeTokenWidth &&
         mousePos.y > token.y &&
-        mousePos.y < token.y + tokenSize
+        mousePos.y < token.y + relativeTokenHeight
     );
 }
 
@@ -327,7 +354,8 @@ function draw() {
     const tokenSize = parseInt(tokenSizeSlider.value); // Ensure tokenSize is an integer
     tokens.values().forEach(token => {
         if (token.img.complete) { // Ensure image is loaded
-            ctx.drawImage(token.img, token.x, token.y, tokenSize, tokenSize);
+            const {x, y} = toAbsoluteCanvasPosition({x: token.x, y: token.y});
+            ctx.drawImage(token.img, x, y, tokenSize, tokenSize);
         } else {
             console.log('Image not loaded yet:', token.img.src);
         }
@@ -338,9 +366,11 @@ function draw() {
         ctx.strokeStyle = "white";  // Border color
         ctx.lineWidth = 2;          // Border width
         ctx.setLineDash([5, 5]);    // Dashed pattern: 5px dash, 5px gap
+        const absoluteDefogStartPosition = toAbsoluteCanvasPosition(defogStartPosition);
+        const absoluteLastMovePosition = toAbsoluteCanvasPosition(lastMovePosition);
 
         // Draw a rectangle
-        ctx.strokeRect(defogStartPosition.x, defogStartPosition.y, lastMovePosition.x - defogStartPosition.x, lastMovePosition.y - defogStartPosition.y); // x, y, width, height
+        ctx.strokeRect(absoluteDefogStartPosition.x, absoluteDefogStartPosition.y, absoluteLastMovePosition.x - absoluteDefogStartPosition.x, absoluteLastMovePosition.y - absoluteDefogStartPosition.y); // x, y, width, height
     }
 }
 
@@ -389,9 +419,10 @@ canvas.addEventListener('drop', async (event) => {
 
         if (response.ok) {
             const token = await response.json();
-            token.x = mousePos.x - 25; // Adjust positioning as needed
-            token.y = mousePos.y - 25;
-            // Rename this variable to avoid conflict
+            const tokenSize = parseInt(tokenSizeSlider.value);
+            const tokenPosition = getRevativeTokenPosition(mousePos);
+            token.x = tokenPosition.x;
+            token.y = tokenPosition.y;
             const registerResponse = await fetch('/api/token_register', {
                 method: 'POST',
                 headers: {

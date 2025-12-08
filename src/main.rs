@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use uuid::Uuid;
 
-const FOG_RESOLUTION_REDUCTION: u32 = 10; 
+const FOG_RESOLUTION_REDUCTION: u32 = 1; 
 type ClientBroadcast = broadcast::Sender<String>;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -49,8 +49,8 @@ type ClientStates = Mutex<HashMap<Uuid, ClientState>>;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct Point {
-    x: u32,
-    y: u32,
+    x: f32,
+    y: f32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -190,19 +190,25 @@ async fn fog_of_war(state: &State<TokenState>) -> GeneratedImage{
 #[rocket::post("/defog", format = "json", data = "<area>")]
 async fn defog_area(area: Json<Area>, state: &State<TokenState>, client_broadcast: &State<ClientBroadcast>) -> Status {
     let mut fog = state.fog.lock().await;
-    let scaled_area = Area{
-        start: Point { x: area.start.x / FOG_RESOLUTION_REDUCTION, y: area.start.y / FOG_RESOLUTION_REDUCTION },
-        end: Point { x: area.end.x / FOG_RESOLUTION_REDUCTION, y: area.end.y / FOG_RESOLUTION_REDUCTION }
-    };
-    let x_min = scaled_area.start.x.min(scaled_area.end.x);
-    let x_max = scaled_area.start.x.max(scaled_area.end.x).min(fog.width()); // Ensure within the fog width
-    let y_min = scaled_area.start.y.min(scaled_area.end.y);
-    let y_max = scaled_area.start.y.max(scaled_area.end.y).min(fog.height()); // Ensure within the fog height
+    
+    let scaled_start_x = (area.start.x * fog.width() as f32) as u32;
+    let scaled_start_y = (area.start.y * fog.height() as f32) as u32;
+    let scaled_end_x = (area.end.x * fog.width() as f32) as u32;
+    let scaled_end_y = (area.end.y * fog.height() as f32) as u32;
+
+    if scaled_start_x >= fog.width() || scaled_start_y > fog.height() ||
+       scaled_end_x >= fog.width() || scaled_end_y > fog.height() {
+            return Status::BadRequest;
+        }
     let mut change = false;
+    let start_x = scaled_start_x.min(scaled_end_x);
+    let start_y = scaled_start_y.min(scaled_end_y);
+    let end_x = scaled_start_x.max(scaled_end_x);
+    let end_y = scaled_start_y.max(scaled_end_y);
 
     // Loop through the specified area and set all pixels to fully transparent
-    for y in y_min..y_max {
-        for x in x_min..x_max {
+    for y in start_y..end_y {
+        for x in start_x..end_x {
             if fog.get_pixel(x, y)[3] != 0 {
                 change = true;
             }
@@ -221,7 +227,7 @@ async fn defog_area(area: Json<Area>, state: &State<TokenState>, client_broadcas
 async fn refog_area(state: &State<TokenState>, client_broadcast: &State<ClientBroadcast>) -> Status {
     let mut fog = state.fog.lock().await;
     (*fog).pixels_mut().for_each(|pixel| {
-        *pixel = Rgba([0, 0, 0, 255]);
+        *pixel = Rgba([0, 0, 0, 125]);
     });
     drop(fog);
     state.fog_enabled.store(true, Ordering::Relaxed);
@@ -339,10 +345,10 @@ async fn select_map(map_name: &str, map: &State<Mutex<String>>,  client_broadcas
 #[rocket::launch]
 fn rocket() -> _ {
     let initial_tokens = vec![
-        Token { path: String::from("/token/arcadia_token.png"), id: Uuid::new_v4(), x: 100.0, y: 100.0 },
-        Token { path: String::from("/token/elvion_token.png"), id: Uuid::new_v4(), x: 200.0, y: 200.0 },
-        Token { path: String::from("/token/scipio_token.png"), id: Uuid::new_v4(), x: 150.0, y: 200.0 },
-        Token { path: String::from("/token/xylia_token.png"), id: Uuid::new_v4(), x: 200.0, y: 150.0 },
+        Token { path: String::from("/token/arcadia_token.png"), id: Uuid::new_v4(), x: 0.0, y: 0.0 },
+        Token { path: String::from("/token/elvion_token.png"), id: Uuid::new_v4(), x: 0.0, y: 0.1 },
+        Token { path: String::from("/token/scipio_token.png"), id: Uuid::new_v4(), x: 0.1, y: 0.0 },
+        Token { path: String::from("/token/xylia_token.png"), id: Uuid::new_v4(), x: 0.1, y: 0.1 },
     ];
     let client_states: ClientStates = Mutex::new(HashMap::new());
     let (client_broadcast, _) = broadcast::channel::<String>(32);
