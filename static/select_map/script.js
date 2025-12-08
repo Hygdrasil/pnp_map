@@ -11,7 +11,7 @@ fetch("map_selection")
         for (const map of data) {
             const img = document.createElement("img");
             img.className = "map-thumbnail";
-            img.src = `map_token/images/${map}`;
+            img.src = `map_token/${map}`;
             img.alt = map;
             img.onclick = () => {
                 fetch(`/api/select_map/${map}`, { method: 'POST' })

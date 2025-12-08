@@ -2,6 +2,8 @@
 
 ## bugs
 - same fog is used for each background
+- fix bar position
+- sometimes the initialisation is hanging
 
 ## features
 1. storing state
