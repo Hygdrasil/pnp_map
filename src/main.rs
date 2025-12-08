@@ -341,6 +341,8 @@ fn rocket() -> _ {
     let initial_tokens = vec![
         Token { path: String::from("/token/arcadia_token.png"), id: Uuid::new_v4(), x: 100.0, y: 100.0 },
         Token { path: String::from("/token/elvion_token.png"), id: Uuid::new_v4(), x: 200.0, y: 200.0 },
+        Token { path: String::from("/token/scipio_token.png"), id: Uuid::new_v4(), x: 150.0, y: 200.0 },
+        Token { path: String::from("/token/xylia_token.png"), id: Uuid::new_v4(), x: 200.0, y: 150.0 },
     ];
     let client_states: ClientStates = Mutex::new(HashMap::new());
     let (client_broadcast, _) = broadcast::channel::<String>(32);

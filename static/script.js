@@ -16,6 +16,7 @@ const gridToggler = document.getElementById('gridToggle');
 let isGridView = false;
 const fogToggler = document.getElementById('fogger');
 let fogEnabled = true;
+let defoggerEnabled = false;
 async function updateFogToggler() {
     try {
         const response = await fetch('/api/fog_of_war_enabled');
@@ -90,9 +91,9 @@ function enableFogOfWar(enable){
         } else {
             fogToggler.classList.remove('active');
         }
-        if (defogger.value) {
+        if (defoggerEnabled) {
             defogger.classList.remove('active');
-            defogger.value = false;
+            defoggerEnabled = false;
         }  1
     }
 }
@@ -132,7 +133,7 @@ function selectTokenAtPosition(position) {
 }
 
 function onTouchStart(position) {
-    if (defogger.value) {
+    if (defoggerEnabled) {
         defogStartPosition = position;
     } else {
         selectTokenAtPosition(position);
@@ -140,7 +141,7 @@ function onTouchStart(position) {
 }
 
 async function updateFogOfWare(area) {
-    if (!fogEnabled || !defogStartPosition || !defogger.value) {
+    if (!fogEnabled || !defogStartPosition || !defoggerEnabled) {
         return;
     }
 
@@ -162,7 +163,7 @@ async function updateFogOfWare(area) {
 
 
 async function onTouchMove(position) {
-    if (defogger.value) {
+    if (defoggerEnabled) {
         lastMovePosition = position;
         draw();
     } else {
@@ -171,11 +172,11 @@ async function onTouchMove(position) {
 }
 
 async function onTouchEnd(position) {
-    if (defogger.value && defogStartPosition) {
+    if (defoggerEnabled && defogStartPosition) {
         area = {start: defogStartPosition, end: position};
         await updateFogOfWare(area);
         defogStartPosition = null;
-
+        draw();
     } else {
         await releaseSelectedToken();
     }
@@ -222,19 +223,21 @@ canvas.addEventListener('touchstart', (e) => {
 });
 
 canvas.addEventListener('touchmove', async (e) => {
-    const touchPos = getTouchPos(e);
-    if (currentToken){
-        await onTouchMove(touchPos);
-        e.preventDefault(); // Prevent scrolling
-    }
+    const position = getTouchPos(e);
+    await onTouchMove(position);
+    e.preventDefault();
 });
 
 canvas.addEventListener('touchend', async (e) => {
-    if (currentToken)
-    {   const touchPos = getTouchPos(e);
-        await onTouchEnd(touchPos);
-        e.preventDefault(); // Prevent scrolling
+    let position = {
+        x: e.changedTouches[0].clientX - canvas.getBoundingClientRect().left,
+        y: e.changedTouches[0].clientY - canvas.getBoundingClientRect().top
     }
+    position = toRelativeCanvasPosition(position);
+
+    console.log('Touch end event detected.');
+    await onTouchEnd(position);
+    e.preventDefault();
 });
 
 
@@ -330,7 +333,7 @@ function draw() {
         }
     });
 
-    if (defogger.value && defogStartPosition && lastMovePosition) {
+    if (defoggerEnabled && defogStartPosition && lastMovePosition) {
         console.log('Drawing defog rectangle from', defogStartPosition, 'to', lastMovePosition);
         ctx.strokeStyle = "white";  // Border color
         ctx.lineWidth = 2;          // Border width
@@ -442,29 +445,26 @@ gridToggle.addEventListener('click', function() {
 });
 
 fogToggler.addEventListener('click', function() {
-    foggerActive = false;
-    if (!(fogEnabled)) {
+    fogEnabled = !fogEnabled;
+    if (fogEnabled) {
         this.classList.add('active');
-        foggerActive = true;
     } else {
         this.classList.remove('active');
-        foggerActive = false;
     }
-    fogEnabled = foggerActive;
-    console.log('Setting fog of war to:', foggerActive, fogEnabled);
+
     fetch ('/api/enable_fog', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
         },
-        body: JSON.stringify(foggerActive)
+        body: JSON.stringify(fogEnabled)
     });
     draw();
 });
 
 defogger.addEventListener('click', function() {
-    defogger.value = !defogger.value;
-    if (defogger.value) {
+    defoggerEnabled = !defoggerEnabled;
+    if (defoggerEnabled) {
         this.classList.add('active');
     } else {
         this.classList.remove('active');
@@ -527,6 +527,7 @@ const connectWebSocket = () => {
         console.log("Disconnected from WebSocket server.");
     };
 };
+
 fetch('/api/client_id')
     .then((response) => {
         if (!response.ok) {
