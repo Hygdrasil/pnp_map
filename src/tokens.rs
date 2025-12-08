@@ -1,5 +1,4 @@
-
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -11,7 +10,7 @@ pub struct Token {
 }
 
 impl Token {
-    pub fn update_position(&mut self, other: &Self){
+    pub fn update_position(&mut self, other: &Self) {
         self.x = other.x;
         self.y = other.y;
     }
