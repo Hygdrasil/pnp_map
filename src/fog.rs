@@ -1,5 +1,5 @@
-use serde::{Serialize, Deserialize};
 use image::{Rgba, RgbaImage};
+use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Point {
@@ -19,7 +19,7 @@ pub enum Modification {
     UnChanged,
 }
 
-pub struct Fog{
+pub struct Fog {
     fog: RgbaImage,
     pub path: String,
 }
@@ -32,10 +32,13 @@ impl Fog {
         let scaled_end_x = (area.end.x * fog.width() as f32) as u32;
         let scaled_end_y = (area.end.y * fog.height() as f32) as u32;
 
-        if scaled_start_x >= fog.width() || scaled_start_y > fog.height() ||
-        scaled_end_x >= fog.width() || scaled_end_y > fog.height() {
-                return Err(());
-            }
+        if scaled_start_x >= fog.width()
+            || scaled_start_y > fog.height()
+            || scaled_end_x >= fog.width()
+            || scaled_end_y > fog.height()
+        {
+            return Err(());
+        }
         let mut change = false;
         let start_x = scaled_start_x.min(scaled_end_x);
         let start_y = scaled_start_y.min(scaled_end_y);
@@ -47,7 +50,7 @@ impl Fog {
                 if fog.get_pixel(x, y)[3] != 0 {
                     change = true;
                 }
-                fog.put_pixel(x, y, Rgba([0, 0, 0, 0])); 
+                fog.put_pixel(x, y, Rgba([0, 0, 0, 0]));
             }
         }
         println!("Fog changed: {}", change);
@@ -70,14 +73,25 @@ impl Fog {
     }
 
     pub fn new(path: &str, width: u32, height: u32) -> Self {
-        if let Ok(image) = image::open(path){
-            let resized_image = image.resize_exact(width, height, image::imageops::FilterType::Nearest);
-            return Fog{ fog: resized_image.to_rgba8(), path: path.to_string() };
+        if let Ok(image) = image::open(path) {
+            let resized_image =
+                image.resize_exact(width, height, image::imageops::FilterType::Nearest);
+            return Fog {
+                fog: resized_image.to_rgba8(),
+                path: path.to_string(),
+            };
         }
-        Fog{ fog: RgbaImage::from_pixel(width, height, Rgba([0, 0, 0, 255])), path: path.to_string() }
+        Fog {
+            fog: RgbaImage::from_pixel(width, height, Rgba([0, 0, 0, 255])),
+            path: path.to_string(),
+        }
     }
 
-    pub fn write_to<W: std::io::Write + std::io::Seek>(&self, writer: &mut W, format: image::ImageFormat) -> Result<(), image::ImageError> {
+    pub fn write_to<W: std::io::Write + std::io::Seek>(
+        &self,
+        writer: &mut W,
+        format: image::ImageFormat,
+    ) -> Result<(), image::ImageError> {
         self.fog.write_to(writer, format)
     }
 }
