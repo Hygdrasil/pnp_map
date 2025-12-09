@@ -1,5 +1,6 @@
-use image::{Rgba, RgbaImage};
+use image::{GenericImageView, Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Point {
@@ -22,6 +23,29 @@ pub enum Modification {
 pub struct Fog {
     fog: RgbaImage,
     pub path: String,
+}
+
+impl Serialize for Fog {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        self.path.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Fog {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let path = String::deserialize(deserializer)?;
+        let image = image::open(&path).map_err(serde::de::Error::custom)?;
+        Ok(Fog {
+            fog: image.to_rgba8(),
+            path,
+        })
+    }
 }
 
 impl Fog {
@@ -85,6 +109,28 @@ impl Fog {
             fog: RgbaImage::from_pixel(width, height, Rgba([0, 0, 0, 255])),
             path: path.to_string(),
         }
+    }
+
+    pub fn from_background(background_name: &str, background_resolution_reduction: u32, backup_resolution: u32) -> Self {
+        let mut width = backup_resolution;
+        let mut height = backup_resolution;
+        match image::open(format!("static/images/maps/{}", background_name)) {
+            Ok(image) => {
+                (width, height) = image.dimensions();
+                width /= background_resolution_reduction;
+                height /= background_resolution_reduction;
+            }
+            Err(e) => {
+                eprintln!(
+                    "Failed to load image: {}\n will fallback to default size",
+                    e
+                );
+            }
+        };
+        let fog_path = format!("static/images/fog/{}.png", Uuid::new_v4());
+        let fog = Fog::new(&fog_path, width, height);
+        fog.fog.save(&fog_path).expect("Failed to save fog image");
+        fog
     }
 
     pub fn write_to<W: std::io::Write + std::io::Seek>(

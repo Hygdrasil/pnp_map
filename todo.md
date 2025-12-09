@@ -1,12 +1,12 @@
 # Todolist
 
 ## bugs
-- same fog is used for each background
+- ✔ same fog is used for each background
 - fix bar position
-- sometimes the initialisation is hanging
+- sometimes the initialisation is hanging (maby fixed)
 
 ## features
-1. storing state
+1. ✔ storing state
 1. file names as hash
 1. transperent fog for gm
 1. upload of maps

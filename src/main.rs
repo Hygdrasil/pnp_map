@@ -1,7 +1,6 @@
 #[macro_use]
 extern crate rocket;
 
-use image::GenericImageView;
 use image::imageops::FilterType;
 use rocket::State;
 use rocket::figment::providers::Format;
@@ -11,6 +10,7 @@ use rocket::http::{Header, Status};
 use rocket::tokio::fs;
 use rocket::tokio::sync::{Mutex, broadcast};
 use rocket_ws::{Channel, WebSocket};
+use std::collections::HashMap;
 use std::io::Cursor;
 
 use rocket::fs::NamedFile;
@@ -28,12 +28,89 @@ mod tokens;
 use fog::{Area, Fog, Modification};
 use tokens::Token;
 
+#[derive(Serialize, Deserialize)]
 struct MapState {
-    tokens: Mutex<Vec<Token>>, // Stores token information
+    tokens: Vec<Token>, // Stores token information
     token_size: AtomicU32,
-    fog: Mutex<Fog>,
+    fog: Fog,
     fog_enabled: AtomicBool,
 }
+
+type Maps = Mutex<UnsyncedMaps>;
+
+#[derive(Serialize, Deserialize)]
+struct UnsyncedMaps(HashMap<String, MapState>);
+type ActiveMap = Mutex<String>;
+
+impl UnsyncedMaps {
+    fn insert_if_missing(&mut self, map_name: &str) {
+        let maps = &mut self.0;
+        if !maps.contains_key(map_name) {
+            let tokens = vec![
+                Token {
+                    path: String::from("images/token/arcadia_token.png"),
+                    id: Uuid::new_v4(),
+                    x: 0.0,
+                    y: 0.0,
+                },
+                Token {
+                    path: String::from("images/token/elvion_token.png"),
+                    id: Uuid::new_v4(),
+                    x: 0.0,
+                    y: 0.1,
+                },
+                Token {
+                    path: String::from("images/token/scipio_token.png"),
+                    id: Uuid::new_v4(),
+                    x: 0.1,
+                    y: 0.0,
+                },
+                Token {
+                    path: String::from("images/token/xylia_token.png"),
+                    id: Uuid::new_v4(),
+                    x: 0.1,
+                    y: 0.1,
+                },
+            ];
+            maps.insert(
+                map_name.to_string(),
+                MapState {
+                    tokens: tokens,
+                    token_size: AtomicU32::new(50),
+                    fog: Fog::from_background(
+                        map_name,
+                        FOG_RESOLUTION_REDUCTION,
+                        200,
+                    ),
+                    fog_enabled: AtomicBool::new(true),
+                },
+            );
+        }
+    }
+
+    async fn access<F, R>(&mut self, active_map: &ActiveMap, f: F) -> R
+    where
+        F: FnOnce(&MapState) -> R,
+    {
+        let active_map_name = active_map.lock().await;
+        self.insert_if_missing(&*active_map_name);
+        f(self.0.get(&*active_map_name).
+            expect("MapState should have been inserted")
+        )
+    }
+
+    async fn access_mut<F, R>(&mut self, active_map: &ActiveMap, f: F) -> R
+    where
+        F: FnOnce(&mut MapState) -> R,
+    {
+        let active_map_name = active_map.lock().await;
+        self.insert_if_missing(&*active_map_name);
+        f(self.0.get_mut(&*active_map_name)
+            .expect("MapState should have been inserted")
+        )
+    }
+}
+
 
 #[derive(Responder)]
 #[response(status = 200, content_type = "image/webp")]
@@ -62,41 +139,64 @@ async fn static_files(path: PathBuf) -> Option<NamedFile> {
 }
 
 #[rocket::get("/images/active_map")]
-async fn active_map(map: &State<Mutex<String>>) -> Result<NamedFile, Status> {
+async fn active_map(map: &State<ActiveMap>) -> Result<NamedFile, Status> {
     let map = map.lock().await;
     println!("Serving active map: {}", &*map);
-    NamedFile::open(Path::new("static").join(&*map))
+    NamedFile::open(Path::new("static/images/maps").join(&*map))
         .await
         .map_err(|_| Status::NotFound)
 }
 
 #[get("/tokens")]
-async fn get_tokens(state: &State<MapState>) -> Json<Vec<Token>> {
-    let tokens = state.tokens.lock().await;
-    println!("Getting tokens: {:?}", *tokens);
-    Json(tokens.clone())
+async fn get_tokens(active_map: &State<ActiveMap>, maps: &State<Maps>) -> Result<Json<Vec<Token>>, Status> {
+    let tokens = maps.lock().await.access(&active_map, |map_state| {
+       map_state.tokens.clone()
+    }).await;
+    Ok(Json(tokens))
 }
 
 #[rocket::post("/update_token", format = "json", data = "<updated_token>")]
 async fn update_token_positions(
     updated_token: Json<Token>,
-    state: &State<MapState>,
+    active_map: &State<ActiveMap>, 
+    maps: &State<Maps>,
     client_broadcast: &State<ClientBroadcast>,
-) -> Json<Vec<Token>> {
-    let mut tokens = state.tokens.lock().await;
-    println!("Tokens before update: {:?}", updated_token);
-    let token = tokens
-        .iter_mut()
-        .find(|token| token.matching_id(&updated_token));
-    if let Some(token) = token {
-        token.update_position(&updated_token);
-    }
-    println!("Tokens after update: {:?}", *tokens);
+) -> Result<Json<Vec<Token>>, Status> {
+    let tokens = maps.lock().await.access_mut(&active_map, |map_state| {
+        let tokens = &mut map_state.tokens;
+        println!("Tokens before update: {:?}", updated_token);
+        tokens
+            .iter_mut()
+            .find(|token| token.matching_id(&updated_token))
+            .ok_or(Status::NotFound)?
+            .update_position(&updated_token);
+        Ok(tokens.clone())
+    }).await?;    
     let message = serde_json::to_string(&ClientUpdate::Token(updated_token.into_inner()))
         .expect("Failed to serialize token update message");
     let _ = client_broadcast.send(message);
+    store_maps_state(maps).await?;
 
-    Json(tokens.clone()) // Return the updated state
+    Ok(Json(tokens.clone())) // Return the updated state
+}
+
+async fn store_maps_state(maps: &Maps) -> Result<(), Status> {
+    let maps_lock = maps.lock().await;
+    // store to json file
+    let serialized = serde_json::to_string(&maps_lock.0)
+        .map_err(|_| Status::InternalServerError)?;
+    fs::write("maps_state.json", serialized)
+        .await
+        .map_err(|_| Status::InternalServerError)?;
+    Ok(())
+}
+
+async fn load_maps_state() -> UnsyncedMaps {
+    fs::read_to_string("maps_state.json")
+        .await
+        .map_err(|_| Err(()))
+        .and_then(|data| serde_json::from_str::<UnsyncedMaps>(&data).map_err(|_|Err(())))
+        .unwrap_or_else(|_:Result<UnsyncedMaps, ()>| UnsyncedMaps(HashMap::new()))
 }
 
 #[rocket::post("/upload_token", data = "<file>")]
@@ -125,90 +225,109 @@ async fn upload_token(mut file: TempFile<'_>) -> Result<Json<Token>, Status> {
 #[rocket::post("/token_register", format = "json", data = "<token>")]
 async fn token_register(
     token: Json<Token>,
-    state: &State<MapState>,
+    active_map: &State<ActiveMap>, 
+    maps: &State<Maps>,
     client_broadcast: &State<ClientBroadcast>,
-) -> Status {
-    let mut tokens = state.tokens.lock().await;
-    if tokens.iter().any(|t| token.matching_id(t)) {
-        return Status::Conflict;
-    }
+) -> Result<(), Status> {
     let token = token.into_inner();
-    tokens.push(token.clone());
-
+    maps.lock().await.access_mut(&active_map, |map_state| {
+        let tokens = &mut map_state.tokens;
+        if tokens.iter().any(|t| token.matching_id(t)) {
+            return Err(Status::Conflict);
+        }
+        tokens.push(token.clone());
+        Ok(())
+    }).await?;
     let message = serde_json::to_string(&ClientUpdate::Token(token))
         .expect("Failed to serialize token update message");
     let _ = client_broadcast.send(message);
-    Status::Ok
+    store_maps_state(&maps).await?;
+    Ok(())
 }
 
 #[rocket::get("/token_size")]
-fn get_token_size(state: &State<MapState>) -> Json<u32> {
-    let token_size = state.token_size.load(Ordering::Relaxed);
-    Json(token_size)
+async fn get_token_size(active_map: &State<ActiveMap>, maps: &State<Maps>) -> Result<Json<u32>, Status> {
+    let token_size = maps.lock().await.access(&active_map, |map_state| {
+        map_state.token_size.load(Ordering::Relaxed)
+    }).await;
+    Ok(Json(token_size))
 }
 
 #[rocket::post("/token_size", format = "json", data = "<size>")]
 async fn set_token_size(
     size: Json<u32>,
-    state: &State<MapState>,
+    active_map: &State<ActiveMap>, 
+    maps: &State<Maps>,
     client_broadcast: &State<ClientBroadcast>,
-) -> Status {
-    state.token_size.store(*size, Ordering::Relaxed);
+) -> Result<(), Status> {
+    maps.lock().await.access_mut(active_map, |map_state| {
+        map_state.token_size.store(*size, Ordering::Relaxed);
+    }).await;
+
     let message = serde_json::to_string(&ClientUpdate::TokenSize(*size))
         .expect("Failed to serialize token size update message");
     let _ = client_broadcast.send(message);
-    Status::Ok
+    Ok(())
 }
 
 #[rocket::post("/enable_fog", format = "json", data = "<enabled>")]
 async fn enable_fog(
     enabled: Json<bool>,
-    state: &State<MapState>,
+    active_map: &State<ActiveMap>, 
+    maps: &State<Maps>,
     client_broadcast: &State<ClientBroadcast>,
-) -> Status {
-    if let Ok(_) = state.fog_enabled.compare_exchange(
-        !*enabled,
-        *enabled,
-        Ordering::Acquire,
-        Ordering::Acquire,
-    ) {
-        let message = serde_json::to_string(&ClientUpdate::Fog(*enabled))
-            .expect("Failed to serialize fog update message");
-        let _ = client_broadcast.send(message);
-    }
-    Status::Ok
+) -> Result<(), Status> {
+    maps.lock().await.access_mut(&active_map, |map_state| {
+        if let Ok(_) = map_state.fog_enabled.compare_exchange(
+            !*enabled,
+            *enabled,
+            Ordering::Acquire,
+            Ordering::Acquire,
+        ) {
+            let message = serde_json::to_string(&ClientUpdate::Fog(*enabled))
+                .expect("Failed to serialize fog update message");
+            let _ = client_broadcast.send(message);
+        }
+    }).await;
+    store_maps_state(&maps).await
 }
 
 #[get("/fog_of_war_enabled")]
-fn fog_of_war_enabled(state: &State<MapState>) -> Json<bool> {
-    let fog_enabled = state.fog_enabled.load(Ordering::Relaxed);
-    Json(fog_enabled)
+async fn fog_of_war_enabled(active_map: &State<ActiveMap>, maps: &State<Maps>) -> Result<Json<bool>, Status> {
+    let fog_enabled = maps.lock().await.access(&active_map, |map_state| {
+        map_state.fog_enabled.load(Ordering::Relaxed)
+    }).await;
+    Ok(Json(fog_enabled))
 }
 
 #[rocket::get("/fog_of_war")]
-async fn fog_of_war(state: &State<MapState>) -> ImageResponse {
-    let fog = state.fog.lock().await;
+async fn fog_of_war(active_map: &State<ActiveMap>, maps: &State<Maps>) -> Result<ImageResponse, Status> {
+    let response = maps.lock().await.access(&active_map, |map_state| {
+        let mut buf: Vec<u8> = Vec::new();
+        let fog = &map_state.fog;
+        fog.write_to(&mut Cursor::new(&mut buf), image::ImageFormat::WebP)
+           .expect("Failed to write image to temporary buffer");
 
-    let mut buf: Vec<u8> = Vec::new();
-    (*fog)
-        .write_to(&mut Cursor::new(&mut buf), image::ImageFormat::WebP)
-        .expect("Failed to write image to temporary buffer");
+        Ok(ImageResponse {
+            pixels: buf,
+            more: Header::new("Cache-Control", "no-cache"),
+        })
+    }).await;
 
-    ImageResponse {
-        pixels: buf,
-        more: Header::new("Cache-Control", "no-cache"),
-    }
+   response
 }
 
 #[rocket::post("/defog", format = "json", data = "<area>")]
 async fn defog_area(
     area: Json<Area>,
-    state: &State<MapState>,
+    active_map: &State<ActiveMap>,
+    maps: &State<Maps>,
     client_broadcast: &State<ClientBroadcast>,
 ) -> Result<(), Status> {
-    let mut fog = state.fog.lock().await;
-
-    let modification = fog.clear(&area).map_err(|_| Status::BadRequest)?;
+    let modification = maps.lock().await.access_mut(&active_map, |map_state| {
+        map_state.fog_enabled.store(true, Ordering::Relaxed);
+        map_state.fog.clear(&area).map_err(|_| Status::BadRequest)
+    }).await?;
     if modification == Modification::Changed {
         let message = serde_json::to_string(&ClientUpdate::Fog(true))
             .expect("Failed to serialize fog update message");
@@ -219,39 +338,20 @@ async fn defog_area(
 
 #[rocket::get("/refog")]
 async fn refog_area(
-    state: &State<MapState>,
+    active_map: &State<ActiveMap>,
+    maps: &State<Maps>,
     client_broadcast: &State<ClientBroadcast>,
 ) -> Result<(), Status> {
-    let mut fog = state.fog.lock().await;
-    (*fog).refog().map_err(|_| Status::InternalServerError)?;
-    drop(fog);
-    state.fog_enabled.store(true, Ordering::Relaxed);
+    maps.lock().await.access_mut(&active_map, |map_state| {
+        map_state.fog_enabled.store(true, Ordering::Relaxed);
+        map_state.fog.refog().map_err(|_| Status::InternalServerError)
+    }).await?;
+    
     let message = serde_json::to_string(&ClientUpdate::Fog(true))
         .expect("Failed to serialize fog update message");
     let _ = client_broadcast.send(message);
 
     Ok(())
-}
-
-fn create_image() -> Fog {
-    let mut width = 200;
-    let mut height = 200;
-
-    // Load the image
-    match image::open("static/images/maps/image.png") {
-        Ok(image) => {
-            (width, height) = image.dimensions();
-            width /= FOG_RESOLUTION_REDUCTION;
-            height /= FOG_RESOLUTION_REDUCTION;
-        }
-        Err(e) => {
-            eprintln!(
-                "Failed to load image: {}\n will fallback to default size",
-                e
-            );
-        }
-    };
-    Fog::new("static/images/fog/base_fog.webp", width, height)
 }
 
 #[get("/ws")]
@@ -331,61 +431,28 @@ async fn map_token(path: PathBuf) -> Result<ImageResponse, Status> {
 #[rocket::post("/select_map/<map_name>")]
 async fn select_map(
     map_name: &str,
-    map: &State<Mutex<String>>,
+    active_map: &State<ActiveMap>,
     client_broadcast: &State<ClientBroadcast>,
 ) -> Result<(), Status> {
-    let mut map_lock = map.lock().await;
-    *map_lock = format!("images/maps/{}", map_name);
+    let mut map_lock = active_map.lock().await;
+    *map_lock = map_name.to_string();
     drop(map_lock);
     let _ = client_broadcast.send(
-        serde_json::to_string(&ClientUpdate::Background(format!(
-            "/images/maps/{}",
-            map_name
-        )))
+        serde_json::to_string(&ClientUpdate::Background(map_name.to_string()))
         .map_err(|_| Status::InternalServerError)?,
     );
     Ok(())
 }
 
 #[rocket::launch]
-fn rocket() -> _ {
-    let initial_tokens = vec![
-        Token {
-            path: String::from("images/token/arcadia_token.png"),
-            id: Uuid::new_v4(),
-            x: 0.0,
-            y: 0.0,
-        },
-        Token {
-            path: String::from("images/token/elvion_token.png"),
-            id: Uuid::new_v4(),
-            x: 0.0,
-            y: 0.1,
-        },
-        Token {
-            path: String::from("images/token/scipio_token.png"),
-            id: Uuid::new_v4(),
-            x: 0.1,
-            y: 0.0,
-        },
-        Token {
-            path: String::from("images/token/xylia_token.png"),
-            id: Uuid::new_v4(),
-            x: 0.1,
-            y: 0.1,
-        },
-    ];
+async fn rocket() -> _ {
     let (client_broadcast, _) = broadcast::channel::<String>(32);
-    let map = Mutex::new(String::from("images/maps/image.png"));
+    let maps: Maps = Mutex::new(load_maps_state().await);
+    let active_map: ActiveMap = Mutex::new(String::from("image.png"));
     rocket::build()
-        .manage(MapState {
-            tokens: Mutex::new(initial_tokens),
-            token_size: AtomicU32::new(50),
-            fog: Mutex::new(create_image()),
-            fog_enabled: AtomicBool::new(true),
-        }) // Manage shared stat
+        .manage(maps)
+        .manage(active_map)
         .manage(client_broadcast)
-        .manage(map)
         .mount("/", routes![index, static_files, active_map])
         .mount(
             "/api",
