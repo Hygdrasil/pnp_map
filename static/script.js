@@ -84,7 +84,6 @@ async function updateFog(enabled) {
         await loadFogOfWar();
     }
     draw();
-
 }
 
 function enableFogOfWar(enable){
@@ -517,10 +516,22 @@ document.getElementById('refogger').addEventListener('click', async function() {
 });
 
 function updateBackground(src) {
-    background.src = src + '?' + escape(new Date()); // Prevent caching
-    background.onload = () => {
+    tokens.clear();
+    background.src = "images/maps/" + src + '?' + escape(new Date()); // Prevent caching
+    let p = [new Promise((resolve, reject) => {
+            background.onload = () => {
+                resolve(); // Resolve the promise when the image is loaded
+            }
+            background.onerror = () => {
+                reject(new Error(`Failed to load background image`)); // Reject on image load error
+            };
+        }), 
+        loadFogOfWar(),
+        loadTokens()
+    ];
+    Promise.all(p).then(() => {
         draw();
-    };
+    });
 }
 
 const connectWebSocket = () => {
