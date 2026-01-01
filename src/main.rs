@@ -17,6 +17,7 @@ use rocket::fs::NamedFile;
 use rocket::serde::{Deserialize, Serialize, json::Json};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use image_hasher::HasherConfig;
 
 use uuid::Uuid;
 
@@ -141,10 +142,28 @@ async fn static_files(path: PathBuf) -> Option<NamedFile> {
 #[rocket::get("/images/active_map")]
 async fn active_map(map: &State<ActiveMap>) -> Result<NamedFile, Status> {
     let map = map.lock().await;
-    println!("Serving active map: {}", &*map);
-    NamedFile::open(Path::new("static/images/maps").join(&*map))
+    //println!("Serving active map: {}", &*map);
+    if let Ok(named_file) = NamedFile::open(Path::new("static/images/maps_resized").join(&*map))
         .await
-        .map_err(|_| Status::NotFound)
+    {
+        // Serve the resized map image
+        return Ok(named_file);
+    }
+    
+    let img_path = Path::new("static/images/maps").join(&*map);
+    let img = image::open(img_path.clone()).map_err(|_| Status::NotFound)?;
+    let thumbnail_width = 2000;
+    let thumbnail_height = 2000;
+
+    // Resize the image
+    println!("Generating thumbnail for map token: {:?}", img_path);
+    let resized = img.resize(thumbnail_width, thumbnail_height, FilterType::Nearest);
+    resized.save(Path::new("static/images/maps_resized").join(&*map))
+        .map_err(|_| Status::InternalServerError)?;
+
+    NamedFile::open(Path::new("static/images/maps_resized").join(&*map))
+        .await
+        .map_err(|_| Status::InsufficientStorage)
 }
 
 #[get("/tokens")]
@@ -199,22 +218,54 @@ async fn load_maps_state() -> UnsyncedMaps {
         .unwrap_or_else(|_:Result<UnsyncedMaps, ()>| UnsyncedMaps(HashMap::new()))
 }
 
+fn calculate_image_hash(image_path: &Path) -> Result<String, Status> {
+    let hasher = HasherConfig::new().to_hasher();
+    let img = image::open(image_path).map_err(|_| Status::InternalServerError)?;
+    let img_buffer = img.to_rgba8();
+    let hash = hasher.hash_image(&img_buffer);
+    Ok(hash.to_base64())
+}
+
 #[rocket::post("/upload_token", data = "<file>")]
 async fn upload_token(mut file: TempFile<'_>) -> Result<Json<Token>, Status> {
-    let id = Uuid::new_v4();
-    let token_image_path = Path::new("images/token/uploads").join(format!("{}.png", id));
-    let token_server_path = Path::new("static").join(token_image_path.clone());
+    let extension = file.content_type().ok_or_else(|| Status::BadRequest)?.extension()
+    .ok_or_else(|| Status::BadRequest)?.to_string();
+     let id = Uuid::new_v4();
 
-    file.copy_to(token_server_path)
+    let token_image_path = Path::new("images/token/uploads").join(format!("{}.{}", id, extension));
+    let token_server_path = Path::new("static").join(token_image_path.clone());
+    file.copy_to(token_server_path.clone())
         .await
         .map_err(|_| Status::InternalServerError)?;
 
+    let hash = calculate_image_hash(token_server_path.as_path());
+    let hash = match hash {
+        Ok(hash) => hash,
+        Err(_) => {
+            let _ = fs::remove_file(token_server_path.clone()).await;
+            return Err(Status::BadRequest);
+        }
+    };
+    let hash_path = Path::new("images/token/uploads").join(format!("{}.{}", hash, extension));
+    let hash_server_path = Path::new("static").join(hash_path.clone());
+    if !hash_server_path.exists(){
+        println!("Storing uploaded token at {:?} {:?}", hash_path, token_server_path);
+        let _ = fs::rename(
+            token_server_path,
+            hash_server_path,
+        ).await.map_err(|_| Status::InsufficientStorage)?;
+    }
+    else {
+        let _ = fs::remove_file(token_server_path).await
+            .map_err(|_| Status::InternalServerError)?;
+    }
+
     let new_token = Token {
-        path: token_image_path
+        path: hash_path
             .to_str()
             .ok_or(Status::InternalServerError)?
             .to_string(),
-        id: id,
+        id: Uuid::new_v4(),
         x: 0.0,
         y: 0.0,
     };
@@ -409,23 +460,28 @@ async fn map_selection() -> Result<Json<Vec<String>>, Status> {
 }
 
 #[get("/map_token/<path..>")]
-async fn map_token(path: PathBuf) -> Result<ImageResponse, Status> {
+async fn map_token(path: PathBuf) -> Result<NamedFile, Status> {
+    if let Ok(named_file) = NamedFile::open(Path::new("static/images/maps_token").join(&path))
+        .await
+    {
+        // Serve the resized map image
+        return Ok(named_file);
+    }
     let img_path = Path::new("static/images/maps").join(&path);
     let img = image::open(img_path).map_err(|_| Status::NotFound)?;
-    let thumbnail_width = 300;
-    let thumbnail_height = 300;
+    let thumbnail_width = 100;
+    let thumbnail_height = 100;
 
     // Resize the image
+    println!("Generating thumbnail for map token: {:?}", path);
     let thumbnail = img.resize(thumbnail_width, thumbnail_height, FilterType::Nearest);
-    let mut buf: Vec<u8> = Vec::new();
-    thumbnail
-        .write_to(&mut Cursor::new(&mut buf), image::ImageFormat::WebP)
-        .expect("Failed to write image to temporary buffer");
+    thumbnail.save(Path::new("static/images/maps_token").join(&path))
+        .map_err(|_| Status::InsufficientStorage)?;
+    print!("Generated thumbnail for map token: {:?}", path);
+    Ok(NamedFile::open(Path::new("static/images/maps_token").join(&path))
+        .await
+        .map_err(|_| Status::InsufficientStorage)?)
 
-    Ok(ImageResponse {
-        pixels: buf,
-        more: Header::new("Cache-Control", "no-cache"),
-    })
 }
 
 #[rocket::post("/select_map/<map_name>")]
