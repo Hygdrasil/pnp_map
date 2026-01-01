@@ -33,6 +33,7 @@ use tokens::Token;
 struct MapState {
     tokens: Vec<Token>, // Stores token information
     token_size: AtomicU32,
+    grid_active: AtomicBool,
     fog: Fog,
     fog_enabled: AtomicBool,
 }
@@ -78,6 +79,7 @@ impl UnsyncedMaps {
                 MapState {
                     tokens: tokens,
                     token_size: AtomicU32::new(50),
+                    grid_active: AtomicBool::new(true),
                     fog: Fog::from_background(
                         map_name,
                         FOG_RESOLUTION_REDUCTION,
@@ -126,6 +128,7 @@ enum ClientUpdate {
     Background(String), // Path to background image
     Token(Token),       // Updated token positions
     TokenSize(u32),     // Updated token size
+    GridState(bool),   // true = grid active, false = grid inactive
 }
 
 #[get("/")]
@@ -317,6 +320,31 @@ async fn set_token_size(
 
     let message = serde_json::to_string(&ClientUpdate::TokenSize(*size))
         .expect("Failed to serialize token size update message");
+    let _ = client_broadcast.send(message);
+    Ok(())
+}
+
+#[rocket::get("/grid_state")]
+async fn get_grid_state(active_map: &State<ActiveMap>, maps: &State<Maps>) -> Result<Json<bool>, Status> {
+    let grid_state = maps.lock().await.access(&active_map, |map_state| {
+        map_state.grid_active.load(Ordering::Relaxed)
+    }).await;
+    Ok(Json(grid_state))
+}
+
+#[rocket::post("/grid_state", format = "json", data = "<state>")]
+async fn set_grid_state(
+    state: Json<bool>,
+    active_map: &State<ActiveMap>,
+    maps: &State<Maps>,
+    client_broadcast: &State<ClientBroadcast>,
+) -> Result<(), Status> {
+    maps.lock().await.access_mut(active_map, |map_state| {
+        map_state.grid_active.store(*state, Ordering::Relaxed);
+    }).await;
+
+    let message = serde_json::to_string(&ClientUpdate::GridState(*state))
+        .expect("Failed to serialize grid state update message");
     let _ = client_broadcast.send(message);
     Ok(())
 }
@@ -519,6 +547,8 @@ async fn rocket() -> _ {
                 token_register,
                 get_token_size,
                 set_token_size,
+                get_grid_state,
+                set_grid_state,
                 fog_of_war,
                 defog_area,
                 refog_area,

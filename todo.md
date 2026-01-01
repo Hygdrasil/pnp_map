@@ -4,6 +4,7 @@
 - ✔ same fog is used for each background
 - fix bar position
 - sometimes the initialisation is hanging (maybe fixed)
+- switching from unfugt map to fogt map does not display flog on later map
 
 ## features
 1. ✔ storing state

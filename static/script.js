@@ -1,7 +1,7 @@
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 const tokenSizeSlider = document.getElementById('tokenSize');
-tokenSizeSlider.value = loadTokenSize();
+tokenSizeSlider.value = Promise.resolve(loadTokenSize());
 
 // Load background image
 const background = new Image();
@@ -16,7 +16,7 @@ fog.onload = () => {
 let tokens = new Map();
 let currentToken = null;
 const gridToggler = document.getElementById('gridToggle');
-let isGridView = false;
+let isGridView = Promise.resolve(loadGridState());
 const fogToggler = document.getElementById('fogger');
 let fogEnabled = true;
 let defoggerEnabled = false;
@@ -476,6 +476,17 @@ async function loadTokenSize() {
     tokenSizeSlider.value = size;
 }
 
+async function loadGridState() {
+    const response = await fetch('/api/grid_state');
+    const state = await response.json();
+    isGridView = state;
+    if (isGridView) {
+        gridToggle.classList.add('active'); // Add active class when selected
+    } else {
+        gridToggle.classList.remove('active'); // Remove active class when not selected
+    }
+}
+
 const gridToggle = document.getElementById('gridToggle');
 gridToggle.addEventListener('click', function() {
     gridToggle.value = !gridToggle.value;
@@ -488,6 +499,13 @@ gridToggle.addEventListener('click', function() {
     } else {
         this.classList.remove('active'); // Remove active class when not selected
     }
+    fetch ('/api/grid_state', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(isGridView)
+    });
     draw();
 });
 
@@ -577,6 +595,15 @@ const connectWebSocket = () => {
             tokenSizeSlider.value = update.TokenSize;
             draw();
         }
+        if (update.GridState !== undefined) {
+            isGridView = update.GridState;
+            if (isGridView) {
+                gridToggle.classList.add('active'); // Add active class when selected
+            } else {
+                gridToggle.classList.remove('active'); // Remove active class when not selected
+            }
+            draw();
+        }
     };
 
     socket.onclose = function() {
@@ -590,4 +617,9 @@ Promise.resolve(loadTokens()).then(() => {
     console.log('All tokens loaded and drawn.');
     draw();
 });
+
+// workaround to load on tablet
+setTimeout(() => {
+    draw();
+}, 3000);
 
