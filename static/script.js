@@ -132,10 +132,10 @@ function toAbsoluteCanvasPosition(relativePosition) {
 }
 
 function getTouchPos(e) {
-    return {
+    return toRelativeCanvasPosition({
         x: e.touches[0].clientX - canvas.getBoundingClientRect().left,
         y: e.touches[0].clientY - canvas.getBoundingClientRect().top
-    };
+    });
 }
 
 function getRevativeTokenPosition(mousePosition) {
@@ -152,7 +152,7 @@ function getRevativeTokenPosition(mousePosition) {
 // Move events 
 
 function selectTokenAtPosition(position) {
-    currentToken = [...tokens.values()].find(token => isHoveringToken(token, position));
+    currentToken = [...tokens.values()].reverse().find(token => isHoveringToken(token, position));
     if (currentToken) {
         currentToken.isDragging = true;
     }
@@ -165,14 +165,18 @@ function selectTokenAtPosition(position) {
 function onTouchStart(position) {
     if (defoggerEnabled) {
         defogStartPosition = position;
+        return true;
     } else {
-        selectTokenAtPosition(position);
+        if (selectTokenAtPosition(position)){
+            return true;
+        }
     }
+    return false;
 }
 
-async function updateFogOfWare(area) {
+async function updateFogOfWar(area) {
     if (!fogEnabled || !defogStartPosition || !defoggerEnabled) {
-        return;
+        return false;
     }
 
     const response = await fetch('/api/defog', {
@@ -189,6 +193,7 @@ async function updateFogOfWare(area) {
         await loadFogOfWar();
         draw();
     }
+    return true;
 }
 
 
@@ -196,19 +201,21 @@ async function onTouchMove(position) {
     if (defoggerEnabled) {
         lastMovePosition = position;
         draw();
+        return true;
     } else {
-        moveSelectedToken(position);
+        return moveSelectedToken(position);
     }
 }
 
 async function onTouchEnd(position) {
     if (defoggerEnabled && defogStartPosition) {
         area = {start: defogStartPosition, end: position};
-        await updateFogOfWare(area);
+        await updateFogOfWar(area);
         defogStartPosition = null;
         draw();
+        return true;
     } else {
-        await releaseSelectedToken();
+        return await releaseSelectedToken();
     }
 }
 
@@ -218,15 +225,20 @@ function moveSelectedToken(mousePosition) {
         currentToken.x = newPosition.x;
         currentToken.y = newPosition.y;
         draw();
+        return true;
     }
+    return false;
 }
 
 async function releaseSelectedToken() {
     if (currentToken) {
         currentToken.isDragging = false;
         await postToken(currentToken);
+        currentToken = null; // Reset currentToken
+        return true;
     }
-    currentToken = null; // Reset currentToken
+
+    return false;
 }
 canvas.addEventListener('mousedown', (e) => {
     const mousePos = getMousePos(e);
@@ -255,8 +267,9 @@ canvas.addEventListener('touchstart', (e) => {
 
 canvas.addEventListener('touchmove', async (e) => {
     const position = getTouchPos(e);
-    await onTouchMove(position);
-    e.preventDefault();
+    if (await onTouchMove(position)) {
+        e.preventDefault();
+    }
 });
 
 canvas.addEventListener('touchend', async (e) => {
@@ -267,8 +280,9 @@ canvas.addEventListener('touchend', async (e) => {
     position = toRelativeCanvasPosition(position);
 
     console.log('Touch end event detected.');
-    await onTouchEnd(position);
-    e.preventDefault();
+    if (await onTouchEnd(position)) {
+        e.preventDefault();
+    }
 });
 
 
@@ -535,7 +549,7 @@ function updateBackground(src) {
 }
 
 const connectWebSocket = () => {
-    const protocol = window.location.protocol === "ws:" ? "ws:" : "wss:";
+    const protocol = window.location.protocol === "http:" ? "ws:" : "wss:";
     const host = window.location.host;
     const socketUrl = `${protocol}//${host}/api/ws`;
 

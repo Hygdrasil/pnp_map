@@ -3,15 +3,16 @@
 ## bugs
 - ✔ same fog is used for each background
 - fix bar position
-- sometimes the initialisation is hanging (maby fixed)
+- sometimes the initialisation is hanging (maybe fixed)
 
 ## features
 1. ✔ storing state
-1. file names as hash
+1. ✔ file names as hash
 1. transperent fog for gm
-1. upload of maps
 1. upload on touchdevices
+1. upload of maps
 1. hide map select for pcs
 1. snap to grid
+1. clear tokens from map
 1. drawing
 1. display move distance
