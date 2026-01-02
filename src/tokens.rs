@@ -17,11 +17,6 @@ pub enum Modification {
 }
 
 impl Token {
-    pub fn update_position(&mut self, other: &Self) {
-        self.x = other.x;
-        self.y = other.y;
-    }
-
     pub fn matching_id(&self, other: &Self) -> bool {
         self.id == other.id
     }

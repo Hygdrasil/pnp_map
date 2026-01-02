@@ -4,17 +4,19 @@
 - ✔ same fog is used for each background
 - fix bar position
 - sometimes the initialisation is hanging (maybe fixed)
-- switching from unfugt map to fogt map does not display flog on later map
+- ✔ switching from unfugt map to fogt map does not display flog on later map
 
 ## features
 1. ✔ storing state
 1. ✔ file names as hash
 1. ✔ transparent fog for gm
+1. ✔ mark npcs as dead
+1. ✔ hide npcs behind fog 
 1. display map name on selection
 1. upload of maps
-1. hide map select for pcs
+1. ✔ hide map select for pcs
 1. snap to grid
-1. clear tokens from map
+1. ✔ clear tokens from map
 1. display move distance
 1. drawing
 1. upload on touchdevices
