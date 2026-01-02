@@ -9,12 +9,12 @@
 ## features
 1. ✔ storing state
 1. ✔ file names as hash
-1. transperent fog for gm
+1. ✔ transparent fog for gm
 1. display map name on selection
-1. upload on touchdevices
 1. upload of maps
 1. hide map select for pcs
 1. snap to grid
 1. clear tokens from map
-1. drawing
 1. display move distance
+1. drawing
+1. upload on touchdevices

@@ -136,6 +136,11 @@ async fn index() -> Option<NamedFile> {
     NamedFile::open(Path::new("static/index.html")).await.ok()
 }
 
+#[get("/gm")]
+async fn gm() -> Option<NamedFile> {
+    NamedFile::open(Path::new("static/index.html")).await.ok()
+}
+
 #[rocket::get("/<path..>")]
 async fn static_files(path: PathBuf) -> Option<NamedFile> {
     println!("Serving static file: {:?}", path);
@@ -542,7 +547,7 @@ async fn rocket() -> _ {
         .manage(maps)
         .manage(active_map)
         .manage(client_broadcast)
-        .mount("/", routes![index, static_files, active_map, favicon])
+        .mount("/", routes![index, gm, static_files, active_map, favicon])
         .mount(
             "/api",
             routes![

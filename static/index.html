@@ -24,21 +24,15 @@
         <div class="collapse navbar-collapse" id="navbarNav">
             <ul class="navbar-nav">
                 <li class="nav-item">
-                    <a class="nav-link" href="/select_map/index.html">GM selectMap</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="#">Pricing</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="#">About</a>
+                    <a class="nav-link gm-only" href="/select_map/index.html">GM selectMap</a>
                 </li>
             </ul>
-            <button id="gridToggle" class="btn btn-warning ml-2 medbutton">Toggle Grid</button> <!-- Grid toggle button -->
-            <button id="fogger" class="btn btn-warning ml-2 medbutton">Toggle Fog</button> <!-- Fog toggle button -->
-            <button id="defogger" class="btn btn-warning ml-2 medbutton">Toggle Defog</button> <!-- Defog toggle button -->
-            <button id="refogger" class="btn btn-warning ml-2 medbutton">Refog All</button> <!-- Refog all button -->
-            <label for="tokenSize" class="nav-link">Token Size:</label> <!-- Label for the slider -->
-            <input type="range" class="form-control-range token-size-slider" id="tokenSize" min="5" max="200" value="40">
+            <button id="gridToggle" class="btn btn-warning ml-2 medbutton">Toggle Grid</button>
+            <button id="fogger" class="btn btn-warning ml-2 medbutton gm-only">Toggle Fog</button>
+            <button id="defogger" class="btn btn-warning ml-2 medbutton">Toggle Defog</button> 
+            <button id="refogger" class="btn btn-warning ml-2 medbutton gm-only">Refog All</button> 
+            <label for="tokenSize" class="nav-link gm-only">Token Size:</label> 
+            <input type="range" class="form-control-range token-size-slider gm-only" id="tokenSize" min="5" max="200" value="40">
         </div>
     </nav>
 
