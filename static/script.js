@@ -12,6 +12,14 @@ fog.onload = () => {
     draw();
 };
 
+const gm_mode = window.location.pathname.includes('/gm');
+if (!gm_mode){
+    const elements = document.getElementsByClassName('gm-only');
+    for (element of elements) {
+        element.style.display = 'none';
+    }
+}
+
 const titleHeight = document.querySelector('h1').offsetHeight;
 
 // Set the canvas width and height
@@ -373,7 +381,11 @@ function draw() {
     ctx.drawImage(background, 0, 0, canvas.width, canvas.height); // Draw background
     console.log("fogToggler value:", fogEnabled);
     if (fogEnabled && fog.complete) {
+        if (gm_mode) {
+            ctx.globalAlpha = 0.5; // Set transparency for GM mode
+        }
         ctx.drawImage(fog, 0, 0, canvas.width, canvas.height); // Draw fog of war
+        ctx.globalAlpha = 1.0; // Reset transparency
     }
     if (isGridView) {
         drawGrid(ctx);
