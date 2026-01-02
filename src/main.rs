@@ -26,7 +26,7 @@ type ClientBroadcast = broadcast::Sender<String>;
 
 mod fog;
 mod tokens;
-use fog::{Area, Fog, Modification};
+use fog::{Area, Fog, Modification, Point};
 use tokens::Token;
 
 #[derive(Serialize, Deserialize)]
@@ -54,24 +54,32 @@ impl UnsyncedMaps {
                     id: Uuid::new_v4(),
                     x: 0.0,
                     y: 0.0,
+                    dead: false,
+                    hidden: false
                 },
                 Token {
                     path: String::from("images/token/elvion_token.png"),
                     id: Uuid::new_v4(),
                     x: 0.0,
                     y: 0.1,
+                    dead: false,
+                    hidden: false
                 },
                 Token {
                     path: String::from("images/token/scipio_token.png"),
                     id: Uuid::new_v4(),
                     x: 0.1,
                     y: 0.0,
+                    dead: false,
+                    hidden: false
                 },
                 Token {
                     path: String::from("images/token/xylia_token.png"),
                     id: Uuid::new_v4(),
                     x: 0.1,
                     y: 0.1,
+                    dead: false,
+                    hidden: false
                 },
             ];
             maps.insert(
@@ -127,6 +135,7 @@ enum ClientUpdate {
     Fog(bool),          // true = enabled, false = disabled
     Background(String), // Path to background image
     Token(Token),       // Updated token positions
+    Removed(String),    // Token ID of removed token
     TokenSize(u32),     // Updated token size
     GridState(bool),   // true = grid active, false = grid inactive
 }
@@ -182,29 +191,74 @@ async fn get_tokens(active_map: &State<ActiveMap>, maps: &State<Maps>) -> Result
     Ok(Json(tokens))
 }
 
-#[rocket::post("/update_token", format = "json", data = "<updated_token>")]
+#[rocket::post("/token_position/<token_id>", format = "json", data = "<position>")]
 async fn update_token_positions(
-    updated_token: Json<Token>,
+    token_id: &str,
+    position: Json<Point>,
     active_map: &State<ActiveMap>, 
     maps: &State<Maps>,
     client_broadcast: &State<ClientBroadcast>,
-) -> Result<Json<Vec<Token>>, Status> {
-    let tokens = maps.lock().await.access_mut(&active_map, |map_state| {
+) -> Result<(), Status> {
+    let token = maps.lock().await.access_mut(&active_map, |map_state| {
         let tokens = &mut map_state.tokens;
-        println!("Tokens before update: {:?}", updated_token);
-        tokens
-            .iter_mut()
-            .find(|token| token.matching_id(&updated_token))
-            .ok_or(Status::NotFound)?
-            .update_position(&updated_token);
-        Ok(tokens.clone())
-    }).await?;    
-    let message = serde_json::to_string(&ClientUpdate::Token(updated_token.into_inner()))
+        let token = tokens.iter_mut()
+            .find(|token| token.id.to_string() == token_id)
+            .ok_or(Status::NotFound)?;
+        token.x = position.x;
+        token.y = position.y;
+        Ok(token.clone())
+    }).await?;
+
+    let message = serde_json::to_string(&ClientUpdate::Token(token))
         .expect("Failed to serialize token update message");
     let _ = client_broadcast.send(message);
     store_maps_state(maps).await?;
 
-    Ok(Json(tokens.clone())) // Return the updated state
+    Ok(()) 
+}
+
+#[rocket::post("/modify_token/<token_id>", format = "json", data = "<modification>")]
+async fn modify_token(
+    token_id: &str,
+    modification: Json<&str>,
+    active_map: &State<ActiveMap>,
+    maps: &State<Maps>,
+    client_broadcast: &State<ClientBroadcast>,
+) -> Result<(), Status> {
+    let modification = *modification;
+    if modification == "removeToken"{
+        maps.lock().await.access_mut(&active_map, |map_state| {
+            let tokens = &mut map_state.tokens;
+            let index = tokens.iter()
+                .position(|token| token.id.to_string() == token_id)
+                .ok_or(Status::NotFound)?;
+            tokens.remove(index);
+            Ok(tokens.clone())
+        }).await?;
+        let message = serde_json::to_string(&ClientUpdate::Removed(token_id.to_string()))
+            .expect("Failed to serialize token removal message");
+        let _ = client_broadcast.send(message);
+    }else{
+        let modification = match modification {
+            "markDead" => tokens::Modification::ToggleDead,
+            "hideToken" => tokens::Modification::ToggleHidden,
+            _ => return Err(Status::BadRequest)?
+        };
+        let token = maps.lock().await.access_mut(&active_map, |map_state| {
+                let tokens = &mut map_state.tokens;
+                let token = tokens
+                    .iter_mut()
+                    .find(|token| token.id.to_string() == token_id)
+                    .ok_or(Status::NotFound)?;
+                token.apply_modification(&modification);
+                Ok(token.clone())
+            }).await?;
+        let message = serde_json::to_string(&ClientUpdate::Token(token))
+            .expect("Failed to serialize token modification message");
+        let _ = client_broadcast.send(message);
+    }
+    store_maps_state(maps).await?;
+    Ok(())
 }
 
 async fn store_maps_state(maps: &Maps) -> Result<(), Status> {
@@ -276,6 +330,8 @@ async fn upload_token(mut file: TempFile<'_>) -> Result<Json<Token>, Status> {
         id: Uuid::new_v4(),
         x: 0.0,
         y: 0.0,
+        dead: false,
+        hidden: false
     };
 
     Ok(Json(new_token))
@@ -553,6 +609,7 @@ async fn rocket() -> _ {
             routes![
                 get_tokens,
                 update_token_positions,
+                modify_token,
                 upload_token,
                 token_register,
                 get_token_size,

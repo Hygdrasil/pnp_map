@@ -33,7 +33,6 @@ const gridToggler = document.getElementById('gridToggle');
 let isGridView = Promise.resolve(loadGridState());
 const fogToggler = document.getElementById('fogger');
 let fogEnabled = true;
-let defoggerEnabled = false;
 async function updateFogToggler() {
     try {
         const response = await fetch('/api/fog_of_war_enabled');
@@ -50,7 +49,6 @@ async function updateFogToggler() {
 
 // Call the function to update the fog toggler
 updateFogToggler();
-const defogger = document.getElementById('defogger');
 let defogStartPosition = null;
 let lastMovePosition = null;
 
@@ -62,6 +60,8 @@ function addToken(token){
             tokens.set(token.id, {
                 x: token.x,
                 y: token.y,
+                dead: token.dead,
+                hidden: token.hidden,
                 id: token.id,
                 isDragging: false,
                 img: tokenImage
@@ -75,6 +75,14 @@ function addToken(token){
         tokenImage.src = token.path; 
     });
 }
+
+let mouseAction = 'drag'; // State variable
+
+function updateMouseAction(selectedValue) {
+    currentToken = null;
+    mouseAction = selectedValue; // Update the state variable
+}
+
 
 // Load tokens from server
 async function loadTokens() {
@@ -108,10 +116,6 @@ function enableFogOfWar(enable){
         } else {
             fogToggler.classList.remove('active');
         }
-        if (defoggerEnabled) {
-            defogger.classList.remove('active');
-            defoggerEnabled = false;
-        }  1
     }
 }
 
@@ -177,19 +181,24 @@ function selectTokenAtPosition(position) {
 }
 
 function onTouchStart(position) {
-    if (defoggerEnabled) {
-        defogStartPosition = position;
-        return true;
-    } else {
-        if (selectTokenAtPosition(position)){
+    switch (mouseAction) {
+        case 'drag':
+            return selectTokenAtPosition(position);
+        case 'defog':
+            defogStartPosition = position;
             return true;
-        }
+        case 'removeToken':
+            return selectTokenAtPosition(position);
+        case 'hideToken':
+            return selectTokenAtPosition(position);
+        case 'markDead':
+            return selectTokenAtPosition(position);
+        default: return false
     }
-    return false;
 }
 
 async function updateFogOfWar(area) {
-    if (!fogEnabled || !defogStartPosition || !defoggerEnabled) {
+    if (!fogEnabled || !defogStartPosition || !(mouseAction === 'defog')) {
         return false;
     }
 
@@ -212,25 +221,57 @@ async function updateFogOfWar(area) {
 
 
 async function onTouchMove(position) {
-    if (defoggerEnabled) {
-        lastMovePosition = position;
-        draw();
-        return true;
-    } else {
-        return moveSelectedToken(position);
+    switch (mouseAction) {
+        case 'drag':
+            return moveSelectedToken(position);
+        case 'defog':
+            lastMovePosition = position;
+            draw();
+            return true;
+        default:
+            return true;
     }
 }
 
-async function onTouchEnd(position) {
-    if (defoggerEnabled && defogStartPosition) {
-        area = {start: defogStartPosition, end: position};
-        await updateFogOfWar(area);
-        defogStartPosition = null;
-        draw();
-        return true;
-    } else {
-        return await releaseSelectedToken();
+async function handleTokenModification(token) {
+    if (!token) {
+        return false;
     }
+    currentToken = null;
+    const response = await fetch(`/api/modify_token/${token.id}`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(mouseAction)
+    });
+
+    if (!response.ok) {
+        console.error('Failed to modify token:', response.statusText);
+        return false;
+    }
+    return true;
+}
+
+async function onTouchEnd(position) {
+    switch (mouseAction) {
+        case 'drag':
+            return await releaseSelectedToken();
+        case 'defog':
+            if (defogStartPosition) {
+                area = {start: defogStartPosition, end: position};
+                await updateFogOfWar(area);
+                defogStartPosition = null;
+                draw();
+                return true;
+            }
+        default:
+            let clickedToken = currentToken;
+            if (clickedToken === selectTokenAtPosition(position) && clickedToken) {
+                return await handleTokenModification(clickedToken);
+            }
+    }
+    return false;
 }
 
 function moveSelectedToken(mousePosition) {
@@ -304,12 +345,9 @@ async function postToken(token) {
     if (token) {
         const updatedToken = {
             x : token.x,
-            y : token.y,
-            id : token.id,
-            path : token.img.src
+            y : token.y
         }
-        console.log('Updating token position to: {}', updatedToken);
-        const response = await fetch('/api/update_token', {
+        const response = await fetch('/api/token_position/' + token.id, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -324,11 +362,13 @@ async function postToken(token) {
 }
 
 async function updateToken(token) {
-    const existingToken = tokens.get(token.id);
+    let existingToken = tokens.get(token.id);
     if (existingToken) {
-        if (currentToken !== existingToken) {
+        if (currentToken !== existingToken || mouseAction !== 'drag') {
             existingToken.x = token.x;
             existingToken.y = token.y;
+            existingToken.dead = token.dead;
+            existingToken.hidden = token.hidden;
         }
     } else {
         await addToken(token);
@@ -363,6 +403,26 @@ function isHoveringToken(token, mousePos) {
     );
 }
 
+function drawToken(token, ctx) {
+    const tokenSize = getTokenSize();
+    if (token.img.complete) { // Ensure image is loaded
+        const {x, y} = toAbsoluteCanvasPosition({x: token.x, y: token.y});
+        ctx.drawImage(token.img, x, y, tokenSize, tokenSize);
+        if (token.dead) {
+            ctx.strokeStyle = '#8B4513'; // Red overlay
+            ctx.lineWidth = tokenSize / 10;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + tokenSize, y + tokenSize);
+            ctx.moveTo(x + tokenSize, y);
+            ctx.lineTo(x, y + tokenSize);
+            ctx.stroke();
+        }
+    } else {
+        console.log('Image not loaded yet:', token.img.src);
+    }
+}
+
 function draw() {
     if (!background.complete){
         console.log('Background image not loaded yet.');
@@ -376,10 +436,18 @@ function draw() {
 
     canvas.width = window.innerWidth - 20; // Adjust for borders
     canvas.height = canvas.width / background.width * background.height;
-    //canvas.height = background.height;
+    const tokenSize = getTokenSize();
+
     ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear canvas
     ctx.drawImage(background, 0, 0, canvas.width, canvas.height); // Draw background
     console.log("fogToggler value:", fogEnabled);
+
+    tokens.values().forEach(token => {
+        if (token.hidden) {
+            drawToken(token, ctx);
+        }
+    });
+
     if (fogEnabled && fog.complete) {
         if (gm_mode) {
             ctx.globalAlpha = 0.5; // Set transparency for GM mode
@@ -391,18 +459,13 @@ function draw() {
         drawGrid(ctx);
     }
     
-    // Draw all tokens
-    const tokenSize = getTokenSize();
     tokens.values().forEach(token => {
-        if (token.img.complete) { // Ensure image is loaded
-            const {x, y} = toAbsoluteCanvasPosition({x: token.x, y: token.y});
-            ctx.drawImage(token.img, x, y, tokenSize, tokenSize);
-        } else {
-            console.log('Image not loaded yet:', token.img.src);
+        if (!token.hidden) {
+            drawToken(token, ctx);
         }
     });
 
-    if (defoggerEnabled && defogStartPosition && lastMovePosition) {
+    if ((mouseAction === 'defog') && defogStartPosition && lastMovePosition) {
         console.log('Drawing defog rectangle from', defogStartPosition, 'to', lastMovePosition);
         ctx.strokeStyle = "white";  // Border color
         ctx.lineWidth = 2;          // Border width
@@ -550,15 +613,6 @@ fogToggler.addEventListener('click', function() {
     draw();
 });
 
-defogger.addEventListener('click', function() {
-    defoggerEnabled = !defoggerEnabled;
-    if (defoggerEnabled) {
-        this.classList.add('active');
-    } else {
-        this.classList.remove('active');
-    }
-});
-
 document.getElementById('refogger').addEventListener('click', async function() {
     const response = await fetch('/api/refog');
 
@@ -625,6 +679,10 @@ const connectWebSocket = () => {
         }
         if (update.Token !== undefined) {
             updateToken(update.Token);
+        }
+        if (update.Removed !== undefined) {
+            tokens.delete(update.Removed);
+            draw();
         }
         if (update.TokenSize !== undefined) {
             tokenSizeSlider.value = update.TokenSize;

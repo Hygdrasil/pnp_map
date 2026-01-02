@@ -7,6 +7,13 @@ pub struct Token {
     pub id: Uuid,
     pub x: f32, // X position
     pub y: f32, // Y position
+    pub dead: bool,
+    pub hidden: bool
+}
+
+pub enum Modification {
+    ToggleDead,
+    ToggleHidden,
 }
 
 impl Token {
@@ -17,5 +24,16 @@ impl Token {
 
     pub fn matching_id(&self, other: &Self) -> bool {
         self.id == other.id
+    }
+
+    pub fn apply_modification(&mut self, modification: &Modification) {
+        match modification {
+            Modification::ToggleDead => {
+                self.dead = !self.dead;
+            }
+            Modification::ToggleHidden => {
+                self.hidden = !self.hidden;
+            }
+        }
     }
 }
