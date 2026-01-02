@@ -12,6 +12,12 @@ fog.onload = () => {
     draw();
 };
 
+const titleHeight = document.querySelector('h1').offsetHeight;
+
+// Set the canvas width and height
+canvas.width = window.innerWidth - 20; // Adjust for borders
+canvas.height = window.innerHeight - titleHeight * 2;
+
 // Array to hold multiple tokens
 let tokens = new Map();
 let currentToken = null;
@@ -139,7 +145,7 @@ function getTouchPos(e) {
 }
 
 function getRevativeTokenPosition(mousePosition) {
-    const tokenSize = parseInt(tokenSizeSlider.value);
+    const tokenSize = getTokenSize();
     const relativeTokenWidth = tokenSize / canvas.width;
     const relativeTokenHeight = tokenSize / canvas.height;
     let tokenX = mousePosition.x - relativeTokenWidth / 2;
@@ -332,8 +338,13 @@ function getMousePos(e) {
     return toRelativeCanvasPosition(mousePosition);
 }
 
+function getTokenSize(){
+    const sliderValue = parseInt(tokenSizeSlider.max) - parseInt(tokenSizeSlider.value)
+    return canvas.width / sliderValue
+}
+
 function isHoveringToken(token, mousePos) {
-    const tokenSize = parseInt(tokenSizeSlider.value);
+    const tokenSize = getTokenSize()
     const relativeTokenWidth = tokenSize / canvas.width;
     const relativeTokenHeight = tokenSize / canvas.height;
     return (
@@ -354,8 +365,10 @@ function draw() {
         console.log('Fog of war image not loaded yet.');
         return;
     }
-    canvas.width = background.width;
-    canvas.height = background.height;
+
+    canvas.width = window.innerWidth - 20; // Adjust for borders
+    canvas.height = canvas.width / background.width * background.height;
+    //canvas.height = background.height;
     ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear canvas
     ctx.drawImage(background, 0, 0, canvas.width, canvas.height); // Draw background
     console.log("fogToggler value:", fogEnabled);
@@ -367,7 +380,7 @@ function draw() {
     }
     
     // Draw all tokens
-    const tokenSize = parseInt(tokenSizeSlider.value); // Ensure tokenSize is an integer
+    const tokenSize = getTokenSize();
     tokens.values().forEach(token => {
         if (token.img.complete) { // Ensure image is loaded
             const {x, y} = toAbsoluteCanvasPosition({x: token.x, y: token.y});
@@ -391,22 +404,20 @@ function draw() {
 }
 
 function drawGrid(ctx) {
-    const gridSize = parseInt(tokenSizeSlider.value); // Ensure gridSize is an integer
     ctx.strokeStyle = '#8B4513'; // Dark brown color
     ctx.lineWidth = 1; // Line width for grid
 
     ctx.beginPath(); // Begin a new path to draw the grid
 
-    console.log('Drawing grid with size: ', gridSize, canvas.width);
-    
+    const increment = getTokenSize();
     // Draw vertical lines
-    for (let x = 0; x <= canvas.width; x += gridSize) {
+    for (let x = 0; x <= canvas.width; x += increment) {
         ctx.moveTo(x, 0);
         ctx.lineTo(x, canvas.height);
     }
 
     // Draw horizontal lines
-    for (let y = 0; y <= canvas.height; y += gridSize) {
+    for (let y = 0; y <= canvas.height; y += increment) {
         ctx.moveTo(0, y);
         ctx.lineTo(canvas.width, y);
     }
@@ -547,6 +558,18 @@ document.getElementById('refogger').addEventListener('click', async function() {
     }
 });
 
+function collapseNavbar() {
+    console.log('Collapsing navbar if open.');
+    const navbarToggle = document.querySelector('.navbar-toggler');
+    const navbarCollapse = document.querySelector('#navbarNav');
+
+    // Check if the navbar is open, then close it
+    if (navbarCollapse.classList.contains('show')) {
+        navbarToggle.click(); // Simulate a click on the toggler button
+    }
+}
+
+
 function updateBackground(src) {
     tokens.clear();
     background.src = "images/maps/" + src + '?' + escape(new Date()); // Prevent caching
@@ -617,9 +640,3 @@ Promise.resolve(loadTokens()).then(() => {
     console.log('All tokens loaded and drawn.');
     draw();
 });
-
-// workaround to load on tablet
-setTimeout(() => {
-    draw();
-}, 7000);
-

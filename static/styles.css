@@ -1,6 +1,7 @@
 body {
     background-color: #f5f5dc; /* Light background color */
     font-family: 'MedievalSharp', cursive; /* Medieval Font */
+    margin: 0; /* Remove default margin */
 }
 .container {
     position: relative;
@@ -14,7 +15,7 @@ canvas {
     transform: translateX(-50%); /* Adjust the positioning */
     border: 5px solid #8B4513; /* Dark brown border */
     background-color: #ffffff; /* White canvas */
-    border-radius: 10px; /* Rounded edges */
+    border-radius: 5px; /* Rounded edges */
     /* position: relative;*/
     z-index: 1; /* Ensure it's on top */
     border: 1px solid black; /* Helps visualize the canvas */
@@ -45,7 +46,8 @@ canvas {
     text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.8); /* Deeper shadow on hover */
 }
 
-.navbar-toggler {
+.navbar-toggler,
+.navbar-toggler-close {
     border: none; /* Remove border */
 }
 
