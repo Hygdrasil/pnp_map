@@ -487,6 +487,11 @@ async fn map_selection() -> Result<Json<Vec<String>>, Status> {
     Ok(Json(map_thumbnails))
 }
 
+#[get("/favicon.ico")]
+async fn favicon() -> Result<NamedFile, Status> {
+    NamedFile::open("static/favicon.ico").await.map_err(|_| Status::NotFound)
+}
+
 #[get("/map_token/<path..>")]
 async fn map_token(path: PathBuf) -> Result<NamedFile, Status> {
     if let Ok(named_file) = NamedFile::open(Path::new("static/images/maps_token").join(&path))
@@ -537,7 +542,7 @@ async fn rocket() -> _ {
         .manage(maps)
         .manage(active_map)
         .manage(client_broadcast)
-        .mount("/", routes![index, static_files, active_map])
+        .mount("/", routes![index, static_files, active_map, favicon])
         .mount(
             "/api",
             routes![
