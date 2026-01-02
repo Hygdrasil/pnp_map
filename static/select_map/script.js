@@ -19,7 +19,7 @@ fetch("map_selection")
                         if (!response.ok) {
                             throw new Error("Network response was not ok");
                         }
-                        window.location.href = "/";
+                        window.location.href = "/gm";
                         return
                     })
                     .catch(error => {

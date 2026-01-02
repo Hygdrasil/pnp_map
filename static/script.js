@@ -647,8 +647,11 @@ function updateBackground(src) {
                 reject(new Error(`Failed to load background image`)); // Reject on image load error
             };
         }), 
+        loadGridState(),
         loadFogOfWar(),
-        loadTokens()
+        loadTokens(),
+        updateFogToggler(),
+        loadTokenSize(),
     ];
     Promise.all(p).then(() => {
         draw();
