@@ -621,5 +621,5 @@ Promise.resolve(loadTokens()).then(() => {
 // workaround to load on tablet
 setTimeout(() => {
     draw();
-}, 3000);
+}, 7000);
 
