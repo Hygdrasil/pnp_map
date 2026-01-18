@@ -157,30 +157,9 @@ async fn static_files(path: PathBuf) -> Option<NamedFile> {
 }
 
 #[rocket::get("/images/active_map")]
-async fn active_map(map: &State<ActiveMap>) -> Result<NamedFile, Status> {
+async fn active_map(map: &State<ActiveMap>) -> String {
     let map = map.lock().await;
-    //println!("Serving active map: {}", &*map);
-    if let Ok(named_file) = NamedFile::open(Path::new("static/images/maps_resized").join(&*map))
-        .await
-    {
-        // Serve the resized map image
-        return Ok(named_file);
-    }
-    
-    let img_path = Path::new("static/images/maps").join(&*map);
-    let img = image::open(img_path.clone()).map_err(|_| Status::NotFound)?;
-    let thumbnail_width = 2000;
-    let thumbnail_height = 2000;
-
-    // Resize the image
-    println!("Generating thumbnail for map token: {:?}", img_path);
-    let resized = img.resize(thumbnail_width, thumbnail_height, FilterType::Nearest);
-    resized.save(Path::new("static/images/maps_resized").join(&*map))
-        .map_err(|_| Status::InternalServerError)?;
-
-    NamedFile::open(Path::new("static/images/maps_resized").join(&*map))
-        .await
-        .map_err(|_| Status::InsufficientStorage)
+    map.clone()
 }
 
 #[get("/tokens")]
@@ -528,6 +507,53 @@ fn get_web_socket<'a>(
     )
 }
 
+async fn map_cleanup() -> Result<(), Status> {
+    let maps_path = Path::new("static/images/maps");
+    let mut entries = fs::read_dir(maps_path).await.expect("Failed to read maps directory");
+
+    while let Some(entry) = entries.next_entry().await.map_err(|_| Status::InternalServerError)? {
+        let file_name = entry.file_name();
+        create_thumbnail_if_needed(file_name.to_str().unwrap()).await?;
+        create_resize_if_needed(file_name.to_str().unwrap()).await?;
+    }
+
+    Ok(())
+}
+
+async fn create_thumbnail_if_needed(file_name: &str) -> Result<(), Status> {
+    let path = Path::new("static/images/maps_token").join(&*file_name);
+    // if thumbnail already exists, return Ok(())
+    if path.exists() {
+        return Ok(());
+    }
+    println!("Creating thumbnail for map: {}", file_name);
+    let img_path = Path::new("static/images/maps").join(file_name);
+    let img = image::open(img_path.clone()).map_err(|_| Status::NotFound)?;
+    let thumbnail_width = 100;
+    let thumbnail_height = 100;
+    let resized = img.resize(thumbnail_width, thumbnail_height, FilterType::Nearest);
+    resized.save(path)
+        .map_err(|_| Status::InternalServerError).map_err(|_| Status::InsufficientStorage)?;
+    Ok(())
+}
+
+async fn create_resize_if_needed(file_name: &str) -> Result<(), Status> {
+    let path = Path::new("static/images/maps_resized").join(&*file_name);
+    // if thumbnail already exists, return Ok(())
+    if path.exists() {
+        return Ok(());
+    }
+    println!("Creating resize for map: {}", file_name);
+    let img_path = Path::new("static/images/maps").join(file_name);
+    let img = image::open(img_path.clone()).map_err(|_| Status::NotFound)?;
+    let thumbnail_width = 2000;
+    let thumbnail_height = 2000;
+    let resized = img.resize(thumbnail_width, thumbnail_height, FilterType::Nearest);
+    resized.save(path)
+        .map_err(|_| Status::InternalServerError).map_err(|_| Status::InsufficientStorage)?;
+    Ok(())
+}
+
 #[get("/map_selection")]
 async fn map_selection() -> Result<Json<Vec<String>>, Status> {
     let path = "static/images/maps";
@@ -553,31 +579,6 @@ async fn favicon() -> Result<NamedFile, Status> {
     NamedFile::open("static/favicon.ico").await.map_err(|_| Status::NotFound)
 }
 
-#[get("/map_token/<path..>")]
-async fn map_token(path: PathBuf) -> Result<NamedFile, Status> {
-    if let Ok(named_file) = NamedFile::open(Path::new("static/images/maps_token").join(&path))
-        .await
-    {
-        // Serve the resized map image
-        return Ok(named_file);
-    }
-    let img_path = Path::new("static/images/maps").join(&path);
-    let img = image::open(img_path).map_err(|_| Status::NotFound)?;
-    let thumbnail_width = 100;
-    let thumbnail_height = 100;
-
-    // Resize the image
-    println!("Generating thumbnail for map token: {:?}", path);
-    let thumbnail = img.resize(thumbnail_width, thumbnail_height, FilterType::Nearest);
-    thumbnail.save(Path::new("static/images/maps_token").join(&path))
-        .map_err(|_| Status::InsufficientStorage)?;
-    print!("Generated thumbnail for map token: {:?}", path);
-    Ok(NamedFile::open(Path::new("static/images/maps_token").join(&path))
-        .await
-        .map_err(|_| Status::InsufficientStorage)?)
-
-}
-
 #[rocket::post("/select_map/<map_name>")]
 async fn select_map(
     map_name: &str,
@@ -596,6 +597,7 @@ async fn select_map(
 
 #[rocket::launch]
 async fn rocket() -> _ {
+    map_cleanup().await.expect("Map cleanup failed");
     let (client_broadcast, _) = broadcast::channel::<String>(32);
     let maps: Maps = Mutex::new(load_maps_state().await);
     let active_map: ActiveMap = Mutex::new(String::from("image.png"));
@@ -625,7 +627,7 @@ async fn rocket() -> _ {
                 select_map
             ],
         )
-        .mount("/select_map", routes![map_selection, map_token])
+        .mount("/select_map", routes![map_selection])
         .mount("/", FileServer::new(relative!("static"), Options::None)) // Serve static files
         .configure(rocket::Config::figment().merge(("port", 8001)))
         .configure(
