@@ -5,12 +5,30 @@ tokenSizeSlider.value = Promise.resolve(loadTokenSize());
 
 // Load background image
 const background = new Image();
-background.src = 'images/active_map'+ '?' + escape(new Date()); // Prevent caching;
+// get path to background image from server API with /api/active_map
+console.log('Fetching active map from server.', Promise.resolve(fetchActiveMap()));
+//background.src = Promise.resolve(fetch('/images/active_map'))
 let fog = new Image();
 fog.src = 'api/fog_of_war';
 fog.onload = () => {
     draw();
 };
+
+async function fetchActiveMap() {
+    try {
+        const response = await fetch('/images/active_map');
+        if (!response.ok) {
+            throw new Error('Network response was not ok');
+        }
+        const data = await response.text();
+        console.log('Active map data:', data);
+        updateBackground(data);
+        return data;
+    } catch (error) {
+        console.error('There was a problem with the fetch operation:', error);
+        return null;
+    }
+}
 
 const gm_mode = window.location.pathname.includes('/gm');
 if (!gm_mode){
@@ -638,7 +656,7 @@ function collapseNavbar() {
 
 function updateBackground(src) {
     tokens.clear();
-    background.src = "images/maps/" + src + '?' + escape(new Date()); // Prevent caching
+    background.src = "images/maps_resized/" + src; // Prevent caching
     let p = [new Promise((resolve, reject) => {
             background.onload = () => {
                 resolve(); // Resolve the promise when the image is loaded
@@ -704,6 +722,7 @@ const connectWebSocket = () => {
 
     socket.onclose = function() {
         console.log("Disconnected from WebSocket server.");
+        connectWebSocket(); // Reconnect on close
     };
 };
 
