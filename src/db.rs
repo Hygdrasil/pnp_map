@@ -7,7 +7,7 @@ pub async fn load_maps_state() -> UnsyncedMaps {
         .await
         .map_err(|_| Err(()))
         .and_then(|data| serde_json::from_str::<HashMap<String, MapState>>(&data).map_err(|_|Err(())))
-        .map(|hm| UnsyncedMaps::from(hm))
+        .map(UnsyncedMaps::from)
         .unwrap_or_else(|_:Result<UnsyncedMaps, ()>| UnsyncedMaps::new())
 }
 
