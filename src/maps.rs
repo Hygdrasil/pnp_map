@@ -71,7 +71,7 @@ impl UnsyncedMaps {
             maps.insert(
                 map_name.to_string(),
                 MapState {
-                    tokens: tokens,
+                    tokens,
                     token_size: 50,
                     grid_active: true,
                     fog: Fog::from_background(
@@ -89,8 +89,8 @@ impl UnsyncedMaps {
     where
         F: FnOnce(&MapState) -> R,
     {
-        self.insert_if_missing(&*active_map_name);
-        f(self.0.get(&*active_map_name).
+        self.insert_if_missing(active_map_name);
+        f(self.0.get(active_map_name).
             expect("MapState should have been inserted")
         )
     }
@@ -99,8 +99,8 @@ impl UnsyncedMaps {
     where
         F: FnOnce(&mut MapState) -> R,
     {
-        self.insert_if_missing(&*active_map_name);
-        f(self.0.get_mut(&*active_map_name)
+        self.insert_if_missing(active_map_name);
+        f(self.0.get_mut(active_map_name)
             .expect("MapState should have been inserted")
         )
     }
