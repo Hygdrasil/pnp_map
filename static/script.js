@@ -1,7 +1,7 @@
 import {
-    draw,
+    drawAll,
     drawBackground,
-    drawFog,
+    updateFogDraw,
     drawOverlay,
     drawToken,
     drawTokens,
@@ -20,6 +20,7 @@ import {
     loadBackground,
     loadTokens,
     removeToken,
+    loadFogOfWar
 } from './js/images.js';
 
 import {
@@ -34,7 +35,7 @@ async function handleMessage(event) {
     const update = JSON.parse(event.data);
     if (update.Fog !== undefined) {
         await updateFog(update.Fog);
-        drawFog();
+        await updateFogDraw();
         drawOverlay();
     }
     if (update.Background !== undefined) {
@@ -46,15 +47,15 @@ async function handleMessage(event) {
     }
     if (update.Removed !== undefined) {
         removeToken(update.Removed);
-        drawTokens();
+        await drawTokens();
     }
     if (update.TokenSize !== undefined) {
         setTokenSize(update.TokenSize);
-        draw();
+        drawAll();
     }
     if (update.GridState !== undefined) {
         setGridView(update.GridState);
-        drawBackground();
+        await drawBackground();
     }
 }
 
@@ -81,20 +82,28 @@ const connectWebSocket = () => {
     };
 };
 
-function init() {
-    const promisses = [
-        loadBackground(),
-        loadGridState(),
+async function init_interface() {
+    await Promise.all([
         loadFogToggler(),
-        loadTokens(),
+        loadGridState(),
         loadTokenSize()
-    ];
-    Promise.all(promisses).then(() => {
-        console.log("All initial data loaded");
-        draw();
-    });
+    ]);
+}
+
+async function init_canvas() {
+    await Promise.all([
+        loadBackground(),
+        loadTokens(),
+        loadFogOfWar(),
+    ]);
+}
+
+async function init() {
+    await init_interface();
+    await init_canvas();
+    drawAll();
 };
-init();
+Promise.resolve(init());
 connectWebSocket();
 
 

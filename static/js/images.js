@@ -1,7 +1,3 @@
-import {
-    draw,
-} from './canvas_helper.js';
-
 export const tokens = new Map();
 export const background = new Image();
 export let fog = new Image();

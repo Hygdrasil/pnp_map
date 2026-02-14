@@ -117,7 +117,7 @@ export function drawOverlay() {
 
 }
 
-export function drawBackground() {
+export async function drawBackground() {
     backgroundLayer.destroyChildren();
     // Draw background
     if (background.complete) {
@@ -139,7 +139,7 @@ export function drawBackground() {
     return true;
 }
 
-export function drawTokens() {
+export async function drawTokens() {
     underFogLayer.destroyChildren();
     overFogLayer.destroyChildren();
     for (const token of tokens.values()) {
@@ -151,31 +151,59 @@ export function drawTokens() {
     }
 }
 
-export function drawFog() {
+let fogImage;
+export function drawFogInitial() {
     fogLayer.destroyChildren();
+    if (fogEnabled) {
+        if (fog.complete) {
+            fogImage = new Konva.Image({
+                image: fog,
+                x: 0,
+                y: 0,
+                width: stage.width(),
+                height: stage.height(),
+                opacity: gm_mode ? 0.5 : 1.0,
+            });
+            fogLayer.add(fogImage);
+        } else {
+            console.log('Fog image not loaded yet.');
+        }
+    }
+    fogLayer.draw();
+}
+
+export function updateFogDraw() {
     // Draw fog
-    if (fogEnabled && fog.complete) {
-        const fogImg = new Konva.Image({
-            image: fog,
-            x: 0,
-            y: 0,
-            width: stage.width(),
-            height: stage.height(),
-            opacity: gm_mode ? 0.5 : 1.0,
-        });
-        fogLayer.add(fogImg);
-    } else if (fogEnabled && !fog.complete) {
-        console.log('Fog of war image not loaded yet.');
-        return;
+    if (fogEnabled) {
+        fog.onload = function () {
+            if (!fogImage) {
+                fogImage = new Konva.Image({
+                    image: fog,
+                    x: 0,
+                    y: 0,
+                    width: stage.width(),
+                    height: stage.height(),
+                    opacity: gm_mode ? 0.5 : 1.0,
+                });
+                fogLayer.add(fogImage);
+            } else {
+                fogImage.image(fog);
+            }
+            fogLayer.draw();
+        };
+        fog.src = '/api/fog_of_war?' + Date.now(); // Prevent caching
+    } else {
+        fogLayer.destroyChildren();
+        fogImage = null;
     }
 }
 
-export function draw() {
+export function drawAll() {
     resizeCanvas();
 
     // Redraw all layers
     drawBackground();
-    drawFog();
+    drawFogInitial();
     drawTokens();
     drawOverlay();
 }

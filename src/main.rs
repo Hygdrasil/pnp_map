@@ -6,7 +6,7 @@ use rocket::State;
 use rocket::figment::providers::Format;
 use rocket::fs::{FileServer, Options, TempFile, relative};
 use rocket::futures::SinkExt;
-use rocket::http::{Header, Status};
+use rocket::http::Status;
 use rocket::response::Redirect;
 use rocket::tokio::fs;
 use rocket::tokio::sync::{Mutex, broadcast};

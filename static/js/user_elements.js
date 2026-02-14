@@ -1,8 +1,4 @@
-import { draw, canvas_container, drawBackground, drawFog } from './canvas_helper.js';
-
-import {
-    loadFogOfWar,
-} from './images.js';
+import { drawAll, drawBackground, canvas_container } from './canvas_helper.js';
 
 export let fogEnabled = false;
 export let isGridView = false;
@@ -44,7 +40,7 @@ tokenSizeSlider.addEventListener('input', async (event) => {
     if (!response.ok) {
         console.error('Failed to set token size:', response.statusText);
     }
-    draw(); // Redraw the token with the new size
+    drawAll(); // Redraw the token with the new size
 });
 
 export function setGridView(val) {
@@ -99,7 +95,6 @@ fogToggler.addEventListener('click', function () {
                 },
                 body: JSON.stringify(fogEnabled)
             });
-            drawFog();
         });
 });
 
@@ -112,9 +107,6 @@ export async function updateFog(enable) {
             fogToggler.classList.remove('active');
         }
     }
-    if (fogEnabled) {
-        await loadFogOfWar();
-    }
 }
 
 document.getElementById('refogger').addEventListener('click', async function () {
@@ -122,8 +114,5 @@ document.getElementById('refogger').addEventListener('click', async function () 
 
     if (!response.ok) {
         console.error('Failed to refog:', response.statusText);
-    } else {
-        await loadFogOfWar();
-        drawFog();
     }
 });
