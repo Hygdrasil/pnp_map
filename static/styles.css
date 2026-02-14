@@ -1,181 +1,266 @@
 body {
-    background-color: #f5f5dc; /* Light background color */
-    font-family: 'MedievalSharp', cursive; /* Medieval Font */
-    margin: 0; /* Remove default margin */
+    background-color: #f5f5dc;
+    /* Light background color */
+    font-family: 'MedievalSharp', cursive;
+    /* Medieval Font */
+    margin: 0;
+    /* Remove default margin */
     padding: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
 }
+
 .container,
 .icon-editor {
     position: relative;
-    width: 100%; /* Fill parent width */
-    height: 100vh; /* Adjust based on your layout */
+    width: 100%;
+    /* Fill parent width */
+    height: 100vh;
+    /* Adjust based on your layout */
 }
 
 canvas {
-    position: relative;
+    position: absolute;
     left: 50%;
-    transform: translateX(-50%); /* Adjust the positioning */
-    border: 5px solid #8B4513; /* Dark brown border */
-    background-color: #ffffff; /* White canvas */
-    border-radius: 5px; /* Rounded edges */
+    transform: translateX(-50%);
+    /* Adjust the positioning */
+    border: 5px solid #8B4513;
+    /* Dark brown border */
+    background-color: #ffffff;
+    /* White canvas */
+    border-radius: 5px;
+    /* Rounded edges */
     /* position: relative;*/
-    z-index: 1; /* Ensure it's on top */
-    border: 1px solid black; /* Helps visualize the canvas */
+    z-index: 1;
+    /* Ensure it's on top */
+    border: 1px solid black;
+    /* Helps visualize the canvas */
     width: auto;
-    height: auto; 
+    height: auto;
 }
+
 .navbar {
     position: absolute;
     top: 20px;
     right: 20px;
     z-index: 1050;
-    background-color: rgba(139, 69, 19, 0.0); /* Semi-transparent brown */
+    background-color: rgba(139, 69, 19, 0.0);
+    /* Semi-transparent brown */
 }
+
 .navbar-collapse {
-    background-color: rgba(101, 67, 33, 0.9); /* Darker semi-transparent brown */
-    border: 2px solid #8B4513; /* Dark brown border for a defined edge */
-    border-radius: 8px; /* Rounded corners for a softer look */
-    padding: 15px; /* Add some padding for better spacing */
+    background-color: rgba(101, 67, 33, 0.9);
+    /* Darker semi-transparent brown */
+    border: 2px solid #8B4513;
+    /* Dark brown border for a defined edge */
+    border-radius: 8px;
+    /* Rounded corners for a softer look */
+    padding: 15px;
+    /* Add some padding for better spacing */
 }
+
 .nav-link {
-    color: #FFF8DC !important; /* Light cream color for better contrast */
-    font-weight: bold; /* Bold for emphasis */
-    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.6); /* Shadow for depth */
+    color: #FFF8DC !important;
+    /* Light cream color for better contrast */
+    font-weight: bold;
+    /* Bold for emphasis */
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.6);
+    /* Shadow for depth */
 }
 
 .nav-link:hover {
-    color: #FFD700 !important; /* Gold on hover */
-    text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.8); /* Deeper shadow on hover */
+    color: #FFD700 !important;
+    /* Gold on hover */
+    text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.8);
+    /* Deeper shadow on hover */
 }
 
 .navbar-toggler,
 .navbar-toggler-close {
-    border: none; /* Remove border */
+    border: none;
+    /* Remove border */
 }
 
 .navbar-toggler-icon {
-    background-color: #FFD700; /* Gold color for the toggler icon */
+    background-color: #FFD700;
+    /* Gold color for the toggler icon */
 }
+
 h1 {
     text-align: center;
     margin-top: 20px;
-    color: #8B4513; /* Dark brown color */
+    color: #8B4513;
+    /* Dark brown color */
 }
 
 .medbutton {
-    margin-left: 20px; /* Space from other nav items */
-    background: rgba(139, 69, 19, 0.7); /* Semi-transparent brown background */
-    border: none; /* Remove default border */
-    color: #FFF8DC; /* Light cream text */
-    font-weight: bold; /* Bold text for emphasis */
-    border-radius: 10px; /* Rounded edges */
-    padding: 10px 15px; /* Padding for better button size */
-    cursor: pointer; /* Pointer cursor on hover */
-    transition: background 0.3s, color 0.3s; /* Smooth transition for hover effect */
+    margin-left: 20px;
+    /* Space from other nav items */
+    background: rgba(139, 69, 19, 0.7);
+    /* Semi-transparent brown background */
+    border: none;
+    /* Remove default border */
+    color: #FFF8DC;
+    /* Light cream text */
+    font-weight: bold;
+    /* Bold text for emphasis */
+    border-radius: 10px;
+    /* Rounded edges */
+    padding: 10px 15px;
+    /* Padding for better button size */
+    cursor: pointer;
+    /* Pointer cursor on hover */
+    transition: background 0.3s, color 0.3s;
+    /* Smooth transition for hover effect */
 }
 
 .medbutton.active {
-    background: #FFD700; /* Gold background for the active state */
-    color: #8B4513; /* Dark brown text for better contrast */
-    border: 2px solid #8B4513; /* Optional: Add a border to make it stand out */
-    text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.6); /* Shadow for emphasis */
+    background: #FFD700;
+    /* Gold background for the active state */
+    color: #8B4513;
+    /* Dark brown text for better contrast */
+    border: 2px solid #8B4513;
+    /* Optional: Add a border to make it stand out */
+    text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.6);
+    /* Shadow for emphasis */
 }
 
 
 /* Hover effect for the button */
 .medbutton:hover {
-    background: #FFD700; /* Gold background on hover */
-    color: #8B4513; /* Dark brown text on hover */
-    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5); /* Shadow for depth */
+    background: #FFD700;
+    /* Gold background on hover */
+    color: #8B4513;
+    /* Dark brown text on hover */
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+    /* Shadow for depth */
 }
 
 .token-size-slider {
-    margin-left: 20px; /* Space from other nav items */
-    width: 150px; /* Fixed width for slider */
-    -webkit-appearance: none; /* Remove default styling in WebKit browsers */
-    background: rgba(139, 69, 19, 0.5); /* Semi-transparent brown background */
-    border-radius: 10px; /* Rounded edges */
+    margin-left: 20px;
+    /* Space from other nav items */
+    width: 150px;
+    /* Fixed width for slider */
+    -webkit-appearance: none;
+    /* Remove default styling in WebKit browsers */
+    background: rgba(139, 69, 19, 0.5);
+    /* Semi-transparent brown background */
+    border-radius: 10px;
+    /* Rounded edges */
 }
 
 /* Style the slider thumb */
 .token-size-slider::-webkit-slider-thumb {
-    -webkit-appearance: none; /* Remove default styling */
+    -webkit-appearance: none;
+    /* Remove default styling */
     appearance: none;
-    width: 20px; /* Width of the thumb */
-    height: 20px; /* Height of the thumb */
-    border-radius: 50%; /* Round thumb */
-    background: #FFD700; /* Gold color for thumb */
-    cursor: pointer; /* Pointer cursor on hover */
-    box-shadow: 0 0 5px rgba(0, 0, 0, 0.5); /* Shadow for depth */
+    width: 20px;
+    /* Width of the thumb */
+    height: 20px;
+    /* Height of the thumb */
+    border-radius: 50%;
+    /* Round thumb */
+    background: #FFD700;
+    /* Gold color for thumb */
+    cursor: pointer;
+    /* Pointer cursor on hover */
+    box-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
+    /* Shadow for depth */
 }
 
 /* Style the track of the slider */
 .token-size-slider::-webkit-slider-runnable-track {
-    height: 10px; /* Height of the track */
-    border-radius: 10px; /* Rounded edges of the track */
-    background: rgba(139, 69, 19, 0.8); /* Dark brown track */
+    height: 10px;
+    /* Height of the track */
+    border-radius: 10px;
+    /* Rounded edges of the track */
+    background: rgba(139, 69, 19, 0.8);
+    /* Dark brown track */
 }
 
 /* Style the slider for Firefox */
 .token-size-slider::-moz-range-thumb {
-    width: 20px; /* Width of the thumb */
-    height: 20px; /* Height of the thumb */
-    border-radius: 50%; /* Round thumb */
-    background: #FFD700; /* Gold color for thumb */
-    cursor: pointer; /* Pointer cursor on hover */
-    box-shadow: 0 0 5px rgba(0, 0, 0, 0.5); /* Shadow for depth */
+    width: 20px;
+    /* Width of the thumb */
+    height: 20px;
+    /* Height of the thumb */
+    border-radius: 50%;
+    /* Round thumb */
+    background: #FFD700;
+    /* Gold color for thumb */
+    cursor: pointer;
+    /* Pointer cursor on hover */
+    box-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
+    /* Shadow for depth */
 }
 
 .token-size-slider::-moz-range-track {
-    height: 10px; /* Height of the track */
-    border-radius: 10px; /* Rounded edges of the track */
-    background: rgba(139, 69, 19, 0.8); /* Dark brown track */
+    height: 10px;
+    /* Height of the track */
+    border-radius: 10px;
+    /* Rounded edges of the track */
+    background: rgba(139, 69, 19, 0.8);
+    /* Dark brown track */
 }
 
 .radio-group {
-    background: rgba(139, 69, 19, 0.7); /* Match the .medbutton background */
-    padding: 10px; /* Increase padding for consistency */
-    border-radius: 10px; /* Rounded edges to match .medbutton */
+    background: rgba(139, 69, 19, 0.7);
+    /* Match the .medbutton background */
+    padding: 10px;
+    /* Increase padding for consistency */
+    border-radius: 10px;
+    /* Rounded edges to match .medbutton */
     box-shadow: inset 0 0 0 3px rgba(35, 33, 45, 0.3),
-                0 0 0 3px rgba(185, 185, 185, 0.3);
+        0 0 0 3px rgba(185, 185, 185, 0.3);
     position: relative;
 }
 
 .radio-group input {
     width: auto;
-    height: auto; /* Set height to auto for better alignment */
+    height: auto;
+    /* Set height to auto for better alignment */
     -webkit-appearance: none;
     -moz-appearance: none;
     appearance: none;
     outline: none;
     cursor: pointer;
-    border-radius: 5px; /* Slightly rounded for a softer look */
-    padding: 8px 12px; /* Adjust padding for better button-like appearance */
-    background: rgba(139, 69, 19, 0.7); /* Match background */
-    color: #FFF8DC; /* Light cream text */
-    transition: background 0.3s, color 0.3s; /* Smooth transition effect */
+    border-radius: 5px;
+    /* Slightly rounded for a softer look */
+    padding: 8px 12px;
+    /* Adjust padding for better button-like appearance */
+    background: rgba(139, 69, 19, 0.7);
+    /* Match background */
+    color: #FFF8DC;
+    /* Light cream text */
+    transition: background 0.3s, color 0.3s;
+    /* Smooth transition effect */
 }
 
 .radio-group input:checked {
-    background-image: linear-gradient(180deg, #FFD700, #FFB300); /* Gradients to gold */
-    color: #8B4513; /* Dark brown text for contrast */
+    background-image: linear-gradient(180deg, #FFD700, #FFB300);
+    /* Gradients to gold */
+    color: #8B4513;
+    /* Dark brown text for contrast */
     box-shadow: 0 1px 1px #0000002e;
-    text-shadow: 0 1px 0px rgba(0, 0, 0, 0.4); /* Adjust shadow for emphasis */
+    text-shadow: 0 1px 0px rgba(0, 0, 0, 0.4);
+    /* Adjust shadow for emphasis */
 }
 
 .radio-group input:before {
     content: attr(label);
     display: inline-block;
     text-align: center;
-    width: 100%; /* Maintain full width */
+    width: 100%;
+    /* Maintain full width */
 }
 
 /* Hover effect for the radio inputs */
 .radio-group input:hover {
-    background: #FFD700; /* Gold background on hover */
-    color: #8B4513; /* Dark brown text on hover */
-    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5); /* Shadow for depth */
+    background: #FFD700;
+    /* Gold background on hover */
+    color: #8B4513;
+    /* Dark brown text on hover */
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+    /* Shadow for depth */
 }

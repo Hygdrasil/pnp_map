@@ -1,0 +1,247 @@
+let currentToken = null;
+export let defogStartPosition = null;
+export let lastMovePosition = null;
+export let mouseAction = 'drag';
+
+import {
+    toRelativeCanvasPosition,
+    getRelativeTokenPosition,
+    isHoveringToken,
+    draw
+} from './canvas_helper.js';
+
+import {
+    tokens,
+    postToken,
+    loadFogOfWar,
+    addToken,
+    handleTokenModification
+} from './images.js';
+
+import {
+    fogEnabled,
+} from './user_elements.js';
+
+const canvas = document.getElementById('canvas');
+
+function updateMouseAction(selectedValue) {
+    currentToken = null;
+    mouseAction = selectedValue;
+}
+
+window.updateMouseAction = updateMouseAction;
+
+function selectTokenAtPosition(position) {
+    currentToken = [...tokens.values()].reverse().find(token => isHoveringToken(token, position));
+    if (currentToken) {
+        currentToken.isDragging = true;
+    }
+    else {
+        console.log('No token selected for moving.', position, tokens);
+    }
+    return currentToken;
+}
+
+function onTouchStart(position) {
+    switch (mouseAction) {
+        case 'drag':
+            return selectTokenAtPosition(position);
+        case 'defog':
+            defogStartPosition = position;
+            return true;
+        case 'removeToken':
+        case 'hideToken':
+        case 'markDead':
+            return selectTokenAtPosition(position);
+        default: return false
+    }
+}
+
+async function onTouchMove(position) {
+    switch (mouseAction) {
+        case 'drag':
+            return moveSelectedToken(position);
+        case 'defog':
+            lastMovePosition = position;
+            draw();
+            return true;
+        default:
+            return true;
+    }
+}
+
+async function onTouchEnd(position) {
+    switch (mouseAction) {
+        case 'drag':
+            return await releaseSelectedToken();
+        case 'defog':
+            if (defogStartPosition) {
+                const area = { start: defogStartPosition, end: position };
+                await updateFogOfWar(area);
+                defogStartPosition = null;
+                draw();
+                return true;
+            }
+        default:
+            let clickedToken = currentToken;
+            if (clickedToken === selectTokenAtPosition(position) && clickedToken) {
+                currentToken = null;
+                return await handleTokenModification(clickedToken, mouseAction);
+            }
+    }
+    return false;
+}
+function moveSelectedToken(mousePosition) {
+    if (currentToken && currentToken.isDragging) {
+        const newPosition = getRelativeTokenPosition(mousePosition);
+        currentToken.x = newPosition.x;
+        currentToken.y = newPosition.y;
+        draw();
+        return true;
+    }
+    return false;
+}
+
+async function releaseSelectedToken() {
+    if (currentToken) {
+        currentToken.isDragging = false;
+        await postToken(currentToken);
+        currentToken = null;
+        return true;
+    }
+
+    return false;
+}
+
+function getMousePos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const mousePosition = {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top
+    };
+    return toRelativeCanvasPosition(mousePosition);
+}
+
+canvas.addEventListener('mousedown', (e) => {
+    const mousePos = getMousePos(e);
+    e.preventDefault();
+    onTouchStart(mousePos);
+});
+
+canvas.addEventListener('mousemove', async (e) => {
+    const mousePos = getMousePos(e);
+    await onTouchMove(mousePos);
+});
+
+canvas.addEventListener('mouseup', async (e) => {
+    const mousePos = getMousePos(e);
+    await onTouchEnd(mousePos);
+});
+
+canvas.addEventListener('touchstart', (e) => {
+    console.log('Touch start event detected.');
+    const touchPos = getTouchPos(e);
+    if (onTouchStart(touchPos)) {
+        e.preventDefault(); // Prevent scrolling
+    }
+});
+
+canvas.addEventListener('touchmove', async (e) => {
+    const position = getTouchPos(e);
+    if (await onTouchMove(position)) {
+        e.preventDefault();
+    }
+});
+
+canvas.addEventListener('touchend', async (e) => {
+    let position = {
+        x: e.changedTouches[0].clientX - canvas.getBoundingClientRect().left,
+        y: e.changedTouches[0].clientY - canvas.getBoundingClientRect().top
+    }
+    position = toRelativeCanvasPosition(position);
+
+    console.log('Touch end event detected.');
+    if (await onTouchEnd(position)) {
+        e.preventDefault();
+    }
+});
+
+canvas.addEventListener('dragover', (event) => {
+    event.preventDefault(); // Prevent default behavior to allow drop
+});
+
+canvas.addEventListener('drop', async (event) => {
+    event.preventDefault();
+    const mousePos = getMousePos(event);
+    const files = event.dataTransfer.files;
+
+    for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const response = await fetch('/api/upload_token', {
+            method: 'POST',
+            body: file
+        });
+
+        if (response.ok) {
+            const token = await response.json();
+            const tokenPosition = getRelativeTokenPosition(mousePos);
+            token.x = tokenPosition.x;
+            token.y = tokenPosition.y;
+            const registerResponse = await fetch('/api/token_register', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(token)
+            });
+
+            if (!registerResponse.ok) {
+                console.error('Failed to register token:', registerResponse.statusText);
+            }
+        }
+    }
+});
+
+function getTouchPos(e) {
+    return toRelativeCanvasPosition({
+        x: e.touches[0].clientX - canvas.getBoundingClientRect().left,
+        y: e.touches[0].clientY - canvas.getBoundingClientRect().top
+    });
+}
+
+
+async function updateFogOfWar(area) {
+    if (!fogEnabled || !defogStartPosition || !(mouseAction === 'defog')) {
+        return false;
+    }
+
+    const response = await fetch('/api/defog', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(area)
+    });
+
+    if (!response.ok) {
+        console.error('Failed to update fog of war:', response.statusText);
+    } else {
+        await loadFogOfWar();
+        draw();
+    }
+    return true;
+}
+
+export async function updateToken(token) {
+    let existingToken = tokens.get(token.id);
+    if (existingToken) {
+        if (currentToken !== existingToken || mouseAction !== 'drag') {
+            existingToken.x = token.x;
+            existingToken.y = token.y;
+            existingToken.dead = token.dead;
+            existingToken.hidden = token.hidden;
+        }
+    } else {
+        await addToken(token);
+    }
+}

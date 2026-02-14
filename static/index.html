@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,17 +9,19 @@
     <link href="https://fonts.googleapis.com/css2?family=MedievalSharp&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css"> <!-- Link to the new CSS file -->
 </head>
+
 <body>
     <div>
         <h1>Medieval Token Game</h1>
     </div>
-    <div>
-    <canvas id="canvas"></canvas>
+    <div id="canvas-container">
+        <canvas id="canvas"></canvas>
     </div>
 
     <!-- Burger Menu -->
     <nav class="navbar navbar-expand-lg">
-        <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+        <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav"
+            aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
             <span class="navbar-toggler-icon"></span>
         </button>
         <div class="collapse navbar-collapse" id="navbarNav">
@@ -29,22 +32,29 @@
             </ul>
             <button id="gridToggle" class="btn btn-warning ml-2 medbutton">Toggle Grid</button>
             <button id="fogger" class="btn btn-warning ml-2 medbutton gm-only">Toggle Fog</button>
-            <button id="refogger" class="btn btn-warning ml-2 medbutton gm-only">Refog All</button> 
+            <button id="refogger" class="btn btn-warning ml-2 medbutton gm-only">Refog All</button>
             <div class="radio-group">
-                <input class="" type="radio" name="mouseAction" value="drag" onchange="updateMouseAction(this.value)" checked label="Move Token">
-                <input class="" type="radio" name="mouseAction" value="defog" onchange="updateMouseAction(this.value)" label="Defog">
-                <input class="gm-only" type="radio" name="mouseAction" value="removeToken" onchange="updateMouseAction(this.value)" label="Remove Token">
-                <input class="gm-only" type="radio" name="mouseAction" value="hideToken" onchange="updateMouseAction(this.value)" label="Hide Token">
-                <input class="gm-only" type="radio" name="mouseAction" value="markDead" onchange="updateMouseAction(this.value)" label="Mark Dead">
+                <input class="" type="radio" name="mouseAction" value="drag" onchange="updateMouseAction(this.value)"
+                    checked label="Move Token">
+                <input class="" type="radio" name="mouseAction" value="defog" onchange="updateMouseAction(this.value)"
+                    label="Defog">
+                <input class="gm-only" type="radio" name="mouseAction" value="removeToken"
+                    onchange="updateMouseAction(this.value)" label="Remove Token">
+                <input class="gm-only" type="radio" name="mouseAction" value="hideToken"
+                    onchange="updateMouseAction(this.value)" label="Hide Token">
+                <input class="gm-only" type="radio" name="mouseAction" value="markDead"
+                    onchange="updateMouseAction(this.value)" label="Mark Dead">
             </div>
-            <label for="tokenSize" class="nav-link gm-only">Token Size:</label> 
-            <input type="range" class="form-control-range token-size-slider gm-only" id="tokenSize" min="5" max="200" value="40">
+            <label for="tokenSize" class="nav-link gm-only">Token Size:</label>
+            <input type="range" class="form-control-range token-size-slider gm-only" id="tokenSize" min="5" max="200"
+                value="40">
         </div>
     </nav>
 
     <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.5.4/dist/umd/popper.min.js"></script>
     <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
-    <script src="script.js"></script>
+    <script type="module" src="script.js"></script>
 </body>
+
 </html>
