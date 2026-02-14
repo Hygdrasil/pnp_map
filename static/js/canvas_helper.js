@@ -1,13 +1,13 @@
-const canvas = document.getElementById('canvas');
-export const canvas_container = document.getElementById('canvas-container')
-const titleHeight = document.querySelector('h1').offsetHeight;
-resizeCanvas();
-const ctx = canvas.getContext('2d');
+import 'https://cdn.jsdelivr.net/npm/konva@10.2.0/konva.min.js';
+
+export const canvas_container = document.getElementById('canvas-container');
+
 
 import {
     tokens,
     background,
     fog,
+    addToken,
 } from './images.js';
 
 import {
@@ -23,114 +23,61 @@ import {
     gm_mode,
 } from './user_elements.js';
 
-
-export function toRelativeCanvasPosition(absPosition) {
-    const canvasRect = canvas.getBoundingClientRect();
-    return {
-        x: absPosition.x / canvasRect.width,
-        y: absPosition.y / canvasRect.height
-    };
-}
-
-export function toAbsoluteCanvasPosition(relativePosition) {
-    const canvasRect = canvas.getBoundingClientRect();
-    return {
-        x: relativePosition.x * canvasRect.width,
-        y: relativePosition.y * canvasRect.height
-    };
-}
-
 export function resizeCanvas() {
+    const old_width = canvas_container.width;
+    const old_height = canvas_container.height;
     canvas_container.width = window.innerWidth - 20; // Adjust for borders
     if (background.complete) {
         canvas_container.height = canvas_container.width / background.width * background.height;
     } else {
         canvas_container.height = window.innerHeight - titleHeight * 2;
     }
-    canvas.width = canvas_container.width;
-    canvas.height = canvas_container.height;
+    if (old_width !== canvas_container.width || old_height !== canvas_container.height) {
+        setupKonva();
+    }
 }
 
-
-export function draw() {
-    if (!background.complete) {
-        console.log('Background image not loaded yet.');
-        return;
-    }
-
-    if (fogEnabled && !fog.complete) {
-        console.log('Fog of war image not loaded yet.');
-        return;
-    }
-    resizeCanvas();
-
-    const tokenSize = getTokenSize();
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(background, 0, 0, canvas.width, canvas.height);
-    console.log("fogToggler value:", fogEnabled);
-
-    tokens.values().forEach(token => {
-        if (token.hidden) {
-            drawToken(token, ctx);
-        }
+// Create Konva stage and layers (once)
+let stage, backgroundLayer, fogLayer, underFogLayer, overFogLayer, overlayLayer;
+function setupKonva() {
+    //if (stage) return; // Only set up once
+    stage = new Konva.Stage({
+        container: 'canvas-container',
+        width: canvas_container.width,
+        height: canvas_container.height,
+        //width: window.innerWidth,
+        //height: window.innerHeight,
     });
-
-    if (fogEnabled && fog.complete) {
-        if (gm_mode) {
-            ctx.globalAlpha = 0.5;
-        }
-        ctx.drawImage(fog, 0, 0, canvas.width, canvas.height);
-        ctx.globalAlpha = 1.0;
-    }
-    if (isGridView) {
-        drawGrid(ctx);
-    }
-
-    tokens.values().forEach(token => {
-        if (!token.hidden) {
-            drawToken(token, ctx);
-        }
-    });
-
-    if ((mouseAction === 'defog') && defogStartPosition && lastMovePosition) {
-        // draw dashed rectangle to visualize the area being defogged
-        console.log('Drawing defog rectangle from', defogStartPosition, 'to', lastMovePosition);
-        ctx.strokeStyle = "white";
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 5]);
-        const absoluteDefogStartPosition = toAbsoluteCanvasPosition(defogStartPosition);
-        const absoluteLastMovePosition = toAbsoluteCanvasPosition(lastMovePosition);
-
-        ctx.strokeRect(absoluteDefogStartPosition.x, absoluteDefogStartPosition.y, absoluteLastMovePosition.x - absoluteDefogStartPosition.x, absoluteLastMovePosition.y - absoluteDefogStartPosition.y); // x, y, width, height
-    }
+    backgroundLayer = new Konva.Layer();
+    underFogLayer = new Konva.Layer();
+    fogLayer = new Konva.Layer();
+    overFogLayer = new Konva.Layer();
+    overlayLayer = new Konva.Layer();
+    stage.add(backgroundLayer);
+    stage.add(underFogLayer);
+    stage.add(fogLayer);
+    stage.add(overFogLayer);
+    stage.add(overlayLayer);
 }
 
-function drawGrid(ctx) {
-    ctx.strokeStyle = '#8B4513';
-    ctx.lineWidth = 1;
-
-    ctx.beginPath();
-
-    const increment = getTokenSize();
-    for (let x = 0; x <= canvas.width; x += increment) {
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, canvas.height);
-    }
-
-    for (let y = 0; y <= canvas.height; y += increment) {
-        ctx.moveTo(0, y);
-        ctx.lineTo(canvas.width, y);
-    }
-
-    ctx.stroke();
+export function toRelativeCanvasPosition(absPosition) {
+    return {
+        x: absPosition.x / stage.width(),
+        y: absPosition.y / stage.height()
+    };
 }
 
+export function toAbsoluteCanvasPosition(relativePosition) {
+    return {
+        x: relativePosition.x * stage.width(),
+        y: relativePosition.y * stage.height()
+    };
+}
 
 export function getRelativeTokenPosition(mousePosition) {
     const tokenSize = getTokenSize();
-    const relativeTokenWidth = tokenSize / canvas.width;
-    const relativeTokenHeight = tokenSize / canvas.height;
+    const relativeTokenWidth = tokenSize / canvas_container.width;
+    const relativeTokenHeight = tokenSize / canvas_container.height;
     let tokenX = mousePosition.x - relativeTokenWidth / 2;
     tokenX = Math.max(0, Math.min(tokenX, 1 - relativeTokenWidth));
     let tokenY = mousePosition.y - relativeTokenHeight / 2;
@@ -140,8 +87,8 @@ export function getRelativeTokenPosition(mousePosition) {
 
 export function isHoveringToken(token, mousePos) {
     const tokenSize = getTokenSize()
-    const relativeTokenWidth = tokenSize / canvas.width;
-    const relativeTokenHeight = tokenSize / canvas.height;
+    const relativeTokenWidth = tokenSize / canvas_container.width;
+    const relativeTokenHeight = tokenSize / canvas_container.height;
     return (
         mousePos.x > token.x &&
         mousePos.x < token.x + relativeTokenWidth &&
@@ -150,22 +97,146 @@ export function isHoveringToken(token, mousePos) {
     );
 }
 
-function drawToken(token, ctx) {
+export function drawOverlay() {
+    overlayLayer.destroyChildren();
+    // Draw defog rectangle
+    if ((mouseAction === 'defog') && defogStartPosition && lastMovePosition) {
+        const absoluteDefogStartPosition = toAbsoluteCanvasPosition(defogStartPosition);
+        const absoluteLastMovePosition = toAbsoluteCanvasPosition(lastMovePosition);
+        const rect = new Konva.Rect({
+            x: absoluteDefogStartPosition.x,
+            y: absoluteDefogStartPosition.y,
+            width: absoluteLastMovePosition.x - absoluteDefogStartPosition.x,
+            height: absoluteLastMovePosition.y - absoluteDefogStartPosition.y,
+            stroke: "white",
+            strokeWidth: 2,
+            dash: [5, 5],
+        });
+        overlayLayer.add(rect);
+    }
+
+}
+
+export function drawBackground() {
+    backgroundLayer.destroyChildren();
+    // Draw background
+    if (background.complete) {
+        const bgImg = new Konva.Image({
+            image: background,
+            x: 0,
+            y: 0,
+            width: stage.width(),
+            height: stage.height(),
+        });
+        backgroundLayer.add(bgImg);
+    } else {
+        console.log('Background image not loaded yet.');
+        return false;
+    }
+    if (isGridView) {
+        drawGrid();
+    }
+    return true;
+}
+
+export function drawTokens() {
+    underFogLayer.destroyChildren();
+    overFogLayer.destroyChildren();
+    for (const token of tokens.values()) {
+        if (token.hidden) {
+            addTokenToLayer(token, underFogLayer);
+        } else {
+            addTokenToLayer(token, overFogLayer);
+        }
+    }
+}
+
+export function drawFog() {
+    fogLayer.destroyChildren();
+    // Draw fog
+    if (fogEnabled && fog.complete) {
+        const fogImg = new Konva.Image({
+            image: fog,
+            x: 0,
+            y: 0,
+            width: stage.width(),
+            height: stage.height(),
+            opacity: gm_mode ? 0.5 : 1.0,
+        });
+        fogLayer.add(fogImg);
+    } else if (fogEnabled && !fog.complete) {
+        console.log('Fog of war image not loaded yet.');
+        return;
+    }
+}
+
+export function draw() {
+    resizeCanvas();
+
+    // Redraw all layers
+    drawBackground();
+    drawFog();
+    drawTokens();
+    drawOverlay();
+}
+
+function drawGrid() {
+    const tokenSize = getTokenSize();
+    const width = stage.width();
+    const height = stage.height();
+
+    for (let x = 0; x <= width; x += tokenSize) {
+        const line = new Konva.Line({
+            points: [x, 0, x, height],
+            stroke: '#8B4513',
+            strokeWidth: 1,
+        });
+        backgroundLayer.add(line);
+    }
+    for (let y = 0; y <= height; y += tokenSize) {
+        const line = new Konva.Line({
+            points: [0, y, width, y],
+            stroke: '#8B4513',
+            strokeWidth: 1,
+        });
+        backgroundLayer.add(line);
+    }
+}
+
+function addTokenToLayer(token, layer) {
     const tokenSize = getTokenSize();
     if (token.img.complete) {
-        const { x, y } = toAbsoluteCanvasPosition({ x: token.x, y: token.y });
-        ctx.drawImage(token.img, x, y, tokenSize, tokenSize);
+        const tokenGroup = new Konva.Group();
+        const abs = toAbsoluteCanvasPosition({ x: token.x, y: token.y });
+        const tokenImg = new Konva.Image({
+            image: token.img,
+            x: abs.x,
+            y: abs.y,
+            width: tokenSize,
+            height: tokenSize,
+        });
+        tokenGroup.add(tokenImg);
+
         if (token.dead) {
-            ctx.strokeStyle = '#8B4513';
-            ctx.lineWidth = tokenSize / 10;
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(x + tokenSize, y + tokenSize);
-            ctx.moveTo(x + tokenSize, y);
-            ctx.lineTo(x, y + tokenSize);
-            ctx.stroke();
+            const cross = new Konva.Group();
+            cross.add(new Konva.Line({
+                points: [abs.x, abs.y, abs.x + tokenSize, abs.y + tokenSize],
+                stroke: '#8B4513',
+                strokeWidth: tokenSize / 10,
+            }));
+            cross.add(new Konva.Line({
+                points: [abs.x + tokenSize, abs.y, abs.x, abs.y + tokenSize],
+                stroke: '#8B4513',
+                strokeWidth: tokenSize / 10,
+            }));
+            tokenGroup.add(cross);
         }
+        layer.add(tokenGroup);
     } else {
         console.log('Image not loaded yet:', token.img.src);
     }
+}
+
+export function drawToken(token) {
+    drawTokens();
 }

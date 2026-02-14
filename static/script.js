@@ -1,5 +1,10 @@
 import {
     draw,
+    drawBackground,
+    drawFog,
+    drawOverlay,
+    drawToken,
+    drawTokens,
 } from './js/canvas_helper.js';
 
 import {
@@ -21,8 +26,6 @@ import {
     updateToken,
 } from './js/mouse_handler.js';
 
-//import './js/draw_helper.js'
-
 Promise.resolve(loadTokenSize());
 Promise.resolve(loadGridState());
 
@@ -31,18 +34,19 @@ async function handleMessage(event) {
     const update = JSON.parse(event.data);
     if (update.Fog !== undefined) {
         await updateFog(update.Fog);
-        draw();
+        drawFog();
+        drawOverlay();
     }
     if (update.Background !== undefined) {
         init();
     }
     if (update.Token !== undefined) {
         await updateToken(update.Token);
-        draw();
+        drawToken(update.Token);
     }
     if (update.Removed !== undefined) {
         removeToken(update.Removed);
-        draw();
+        drawTokens();
     }
     if (update.TokenSize !== undefined) {
         setTokenSize(update.TokenSize);
@@ -50,7 +54,7 @@ async function handleMessage(event) {
     }
     if (update.GridState !== undefined) {
         setGridView(update.GridState);
-        draw();
+        drawBackground();
     }
 }
 

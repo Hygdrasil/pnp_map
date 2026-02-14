@@ -20,7 +20,7 @@ body {
     /* Adjust based on your layout */
 }
 
-canvas {
+canvas-container {
     position: absolute;
     left: 50%;
     transform: translateX(-50%);

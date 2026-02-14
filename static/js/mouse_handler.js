@@ -7,13 +7,13 @@ import {
     toRelativeCanvasPosition,
     getRelativeTokenPosition,
     isHoveringToken,
-    draw
+    drawToken,
+    drawOverlay,
 } from './canvas_helper.js';
 
 import {
     tokens,
     postToken,
-    loadFogOfWar,
     addToken,
     handleTokenModification
 } from './images.js';
@@ -22,7 +22,7 @@ import {
     fogEnabled,
 } from './user_elements.js';
 
-const canvas = document.getElementById('canvas');
+const canvas = document.getElementById('canvas-container');
 
 function updateMouseAction(selectedValue) {
     currentToken = null;
@@ -63,7 +63,7 @@ async function onTouchMove(position) {
             return moveSelectedToken(position);
         case 'defog':
             lastMovePosition = position;
-            draw();
+            drawOverlay();
             return true;
         default:
             return true;
@@ -79,7 +79,6 @@ async function onTouchEnd(position) {
                 const area = { start: defogStartPosition, end: position };
                 await updateFogOfWar(area);
                 defogStartPosition = null;
-                draw();
                 return true;
             }
         default:
@@ -96,7 +95,7 @@ function moveSelectedToken(mousePosition) {
         const newPosition = getRelativeTokenPosition(mousePosition);
         currentToken.x = newPosition.x;
         currentToken.y = newPosition.y;
-        draw();
+        drawToken(currentToken);
         return true;
     }
     return false;
@@ -225,9 +224,6 @@ async function updateFogOfWar(area) {
 
     if (!response.ok) {
         console.error('Failed to update fog of war:', response.statusText);
-    } else {
-        await loadFogOfWar();
-        draw();
     }
     return true;
 }
