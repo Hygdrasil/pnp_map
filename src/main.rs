@@ -7,10 +7,10 @@ use rocket::figment::providers::Format;
 use rocket::fs::{FileServer, Options, TempFile, relative};
 use rocket::futures::SinkExt;
 use rocket::http::{Header, Status};
+use rocket::response::Redirect;
 use rocket::tokio::fs;
 use rocket::tokio::sync::{Mutex, broadcast};
 use rocket_ws::{Channel, WebSocket};
-use std::io::Cursor;
 
 use image_hasher::HasherConfig;
 use rocket::fs::NamedFile;
@@ -34,13 +34,6 @@ use tokens::Token;
 
 type Maps = Mutex<UnsyncedMaps>;
 type ActiveMap = Mutex<String>;
-
-#[derive(Responder)]
-#[response(status = 200, content_type = "image/webp")]
-struct ImageResponse {
-    pixels: Vec<u8>,
-    more: Header<'static>,
-}
 
 #[derive(Serialize, Deserialize, Debug)]
 enum ClientUpdate {
@@ -374,24 +367,13 @@ async fn fog_of_war_enabled(
 }
 
 #[rocket::get("/fog_of_war")]
-async fn fog_of_war(
-    active_map: &State<ActiveMap>,
-    maps: &State<Maps>,
-) -> Result<ImageResponse, Status> {
+async fn fog_of_war(active_map: &State<ActiveMap>, maps: &State<Maps>) -> Redirect {
     let active_map = active_map.lock().await;
 
     maps.lock()
         .await
-        .access(&active_map, |map_state| {
-            let mut buf: Vec<u8> = Vec::new();
-            let fog = &map_state.fog;
-            fog.write_to(&mut Cursor::new(&mut buf), image::ImageFormat::WebP)
-                .expect("Failed to write image to temporary buffer");
-
-            Ok(ImageResponse {
-                pixels: buf,
-                more: Header::new("Cache-Control", "no-cache"),
-            })
+        .access(&active_map, move |map_state| {
+            Redirect::to(format!("/{}", map_state.fog.path.replace("static/", "")))
         })
         .await
 }
@@ -403,15 +385,17 @@ async fn defog_area(
     maps: &State<Maps>,
     client_broadcast: &State<ClientBroadcast>,
 ) -> Result<(), Status> {
-    let active_map = active_map.lock().await;
-    let modification = maps
-        .lock()
-        .await
-        .access_mut(&active_map, |map_state| {
-            map_state.fog_enabled = true;
-            map_state.fog.clear(&area).map_err(|_| Status::BadRequest)
-        })
-        .await?;
+    let modification = {
+        let active_map = active_map.lock().await;
+        let mut maps = maps.lock().await;
+        let map_state = maps.get_map_state_mut(&active_map).await;
+        map_state.fog_enabled = true;
+        map_state
+            .fog
+            .clear(&area)
+            .await
+            .map_err(|_| Status::BadRequest)?
+    };
     if modification == Modification::Changed {
         let message = serde_json::to_string(&ClientUpdate::Fog(true))
             .expect("Failed to serialize fog update message");
@@ -426,17 +410,17 @@ async fn refog_area(
     maps: &State<Maps>,
     client_broadcast: &State<ClientBroadcast>,
 ) -> Result<(), Status> {
-    let active_map = active_map.lock().await;
-    maps.lock()
-        .await
-        .access_mut(&active_map, |map_state| {
-            map_state.fog_enabled = true;
-            map_state
-                .fog
-                .refog()
-                .map_err(|_| Status::InternalServerError)
-        })
-        .await?;
+    {
+        let active_map = active_map.lock().await;
+        let mut maps = maps.lock().await;
+        let map_state = maps.get_map_state_mut(&active_map).await;
+        map_state.fog_enabled = true;
+        map_state
+            .fog
+            .refog()
+            .await
+            .map_err(|_| Status::InternalServerError)?;
+    }
 
     let message = serde_json::to_string(&ClientUpdate::Fog(true))
         .expect("Failed to serialize fog update message");

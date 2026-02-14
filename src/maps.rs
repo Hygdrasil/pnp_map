@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 use std::collections::HashMap;
+use uuid::Uuid;
 
 use crate::fog::Fog;
-use crate::tokens::Token;
 use crate::settings;
+use crate::tokens::Token;
 
 #[derive(Serialize, Deserialize)]
 pub struct MapState {
@@ -31,7 +31,7 @@ impl UnsyncedMaps {
         UnsyncedMaps(maps)
     }
 
-    fn insert_if_missing(&mut self, map_name: &str) {
+    pub fn insert_if_missing(&mut self, map_name: &str) {
         let maps = &mut self.0;
         if !maps.contains_key(map_name) {
             let tokens = vec![
@@ -41,7 +41,7 @@ impl UnsyncedMaps {
                     x: 0.0,
                     y: 0.0,
                     dead: false,
-                    hidden: false
+                    hidden: false,
                 },
                 Token {
                     path: String::from("images/token/elvion_token.png"),
@@ -49,7 +49,7 @@ impl UnsyncedMaps {
                     x: 0.0,
                     y: 0.1,
                     dead: false,
-                    hidden: false
+                    hidden: false,
                 },
                 Token {
                     path: String::from("images/token/scipio_token.png"),
@@ -57,7 +57,7 @@ impl UnsyncedMaps {
                     x: 0.1,
                     y: 0.0,
                     dead: false,
-                    hidden: false
+                    hidden: false,
                 },
                 Token {
                     path: String::from("images/token/xylia_token.png"),
@@ -65,7 +65,7 @@ impl UnsyncedMaps {
                     x: 0.1,
                     y: 0.1,
                     dead: false,
-                    hidden: false
+                    hidden: false,
                 },
             ];
             maps.insert(
@@ -74,11 +74,7 @@ impl UnsyncedMaps {
                     tokens,
                     token_size: 50,
                     grid_active: true,
-                    fog: Fog::from_background(
-                        map_name,
-                        settings::FOG_RESOLUTION_REDUCTION,
-                        200,
-                    ),
+                    fog: Fog::from_background(map_name, settings::FOG_RESOLUTION_REDUCTION, 200),
                     fog_enabled: true,
                 },
             );
@@ -90,9 +86,10 @@ impl UnsyncedMaps {
         F: FnOnce(&MapState) -> R,
     {
         self.insert_if_missing(active_map_name);
-        f(self.0.get(active_map_name).
-            expect("MapState should have been inserted")
-        )
+        f(self
+            .0
+            .get(active_map_name)
+            .expect("MapState should have been inserted"))
     }
 
     pub async fn access_mut<F, R>(&mut self, active_map_name: &str, f: F) -> R
@@ -100,8 +97,16 @@ impl UnsyncedMaps {
         F: FnOnce(&mut MapState) -> R,
     {
         self.insert_if_missing(active_map_name);
-        f(self.0.get_mut(active_map_name)
+        f(self
+            .0
+            .get_mut(active_map_name)
+            .expect("MapState should have been inserted"))
+    }
+
+    pub async fn get_map_state_mut(&mut self, active_map_name: &str) -> &mut MapState {
+        self.insert_if_missing(active_map_name);
+        self.0
+            .get_mut(active_map_name)
             .expect("MapState should have been inserted")
-        )
     }
 }
