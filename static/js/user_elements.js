@@ -1,4 +1,4 @@
-import { draw, canvas_container } from './canvas_helper.js';
+import { draw, canvas_container, drawBackground, drawFog } from './canvas_helper.js';
 
 import {
     loadFogOfWar,
@@ -72,7 +72,7 @@ gridToggle.addEventListener('click', function () {
         },
         body: JSON.stringify(isGridView)
     });
-    draw();
+    drawBackground();
 });
 
 const fogToggler = document.getElementById('fogger');
@@ -99,7 +99,7 @@ fogToggler.addEventListener('click', function () {
                 },
                 body: JSON.stringify(fogEnabled)
             });
-            draw();
+            drawFog();
         });
 });
 
@@ -124,6 +124,6 @@ document.getElementById('refogger').addEventListener('click', async function () 
         console.error('Failed to refog:', response.statusText);
     } else {
         await loadFogOfWar();
-        draw();
+        drawFog();
     }
 });
