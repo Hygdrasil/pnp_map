@@ -24,6 +24,11 @@ import {
 } from './js/images.js';
 
 import {
+    loadDrawing,
+    addDraw
+} from './js/draw_helper.js';
+
+import {
     updateToken,
 } from './js/mouse_handler.js';
 
@@ -37,25 +42,27 @@ async function handleMessage(event) {
         await updateFog(update.Fog);
         await updateFogDraw();
         drawOverlay();
-    }
-    if (update.Background !== undefined) {
+    } else if (update.Background !== undefined) {
         init();
-    }
-    if (update.Token !== undefined) {
+    } else if (update.Token !== undefined) {
         await updateToken(update.Token);
         drawToken(update.Token);
-    }
-    if (update.Removed !== undefined) {
+    } else if (update.Removed !== undefined) {
         removeToken(update.Removed);
         await drawTokens();
-    }
-    if (update.TokenSize !== undefined) {
+    } else if (update.TokenSize !== undefined) {
         setTokenSize(update.TokenSize);
         drawAll();
-    }
-    if (update.GridState !== undefined) {
+    } else if (update.GridState !== undefined) {
         setGridView(update.GridState);
         await drawBackground();
+    } else if (update.Draw !== undefined) {
+        await addDraw(update.Draw);
+    } else if (update.Shutdown !== undefined) {
+        console.log("Server is shutting down...");
+        exit(0);
+    } else {
+        console.warn("Unknown update type: ", update);
     }
 }
 
@@ -86,7 +93,7 @@ async function init_interface() {
     await Promise.all([
         loadFogToggler(),
         loadGridState(),
-        loadTokenSize()
+        loadTokenSize(),
     ]);
 }
 
@@ -95,6 +102,7 @@ async function init_canvas() {
         loadBackground(),
         loadTokens(),
         loadFogOfWar(),
+        loadDrawing(),
     ]);
 }
 
