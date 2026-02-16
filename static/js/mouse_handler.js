@@ -19,6 +19,12 @@ import {
 } from './images.js';
 
 import {
+    drawMouseUp,
+    drawMouseDown,
+    drawMouseMove
+} from './draw_helper.js';
+
+import {
     fogEnabled,
 } from './user_elements.js';
 
@@ -53,6 +59,10 @@ function onTouchStart(position) {
         case 'hideToken':
         case 'markDead':
             return selectTokenAtPosition(position);
+        case 'draw':
+            lastMovePosition = position;
+            drawMouseDown(position);
+            return true;
         default: return false
     }
 }
@@ -64,6 +74,10 @@ async function onTouchMove(position) {
         case 'defog':
             lastMovePosition = position;
             drawOverlay();
+            return true;
+        case 'draw':
+            lastMovePosition = position;
+            drawMouseMove(position);
             return true;
         default:
             return true;
@@ -81,6 +95,9 @@ async function onTouchEnd(position) {
                 defogStartPosition = null;
                 return true;
             }
+        case 'draw':
+            drawMouseUp(position);
+            return true;
         default:
             let clickedToken = currentToken;
             if (clickedToken === selectTokenAtPosition(position) && clickedToken) {
