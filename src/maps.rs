@@ -7,6 +7,13 @@ use crate::settings;
 use crate::tokens::Token;
 
 #[derive(Serialize, Deserialize)]
+pub struct Draw {
+    pub color: [u32; 3],
+    pub size: u32,
+    pub points: Vec<(f32, f32)>,
+}
+
+#[derive(Serialize, Deserialize)]
 pub struct MapState {
     pub tokens: Vec<Token>, // Stores token information
     pub token_size: u32,

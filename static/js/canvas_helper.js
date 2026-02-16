@@ -38,7 +38,9 @@ export function resizeCanvas() {
 }
 
 // Create Konva stage and layers (once)
-let stage, backgroundLayer, fogLayer, underFogLayer, overFogLayer, overlayLayer;
+let backgroundLayer, fogLayer, underFogLayer, overFogLayer, overlayLayer;
+export let brushLayer;
+export let stage;
 function setupKonva() {
     //if (stage) return; // Only set up once
     stage = new Konva.Stage({
@@ -58,6 +60,8 @@ function setupKonva() {
     stage.add(fogLayer);
     stage.add(overFogLayer);
     stage.add(overlayLayer);
+    brushLayer = new Konva.Layer();
+    stage.add(brushLayer);
 }
 
 export function toRelativeCanvasPosition(absPosition) {
