@@ -13,7 +13,7 @@ pub struct Draw {
     pub points: Vec<(f32, f32)>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct MapState {
     pub tokens: Vec<Token>, // Stores token information
     pub token_size: u32,
@@ -38,7 +38,7 @@ impl UnsyncedMaps {
         UnsyncedMaps(maps)
     }
 
-    pub fn insert_if_missing(&mut self, map_name: &str) {
+    fn insert_if_missing(&mut self, map_name: &str) {
         let maps = &mut self.0;
         if !maps.contains_key(map_name) {
             let tokens = vec![
@@ -108,12 +108,5 @@ impl UnsyncedMaps {
             .0
             .get_mut(active_map_name)
             .expect("MapState should have been inserted"))
-    }
-
-    pub async fn get_map_state_mut(&mut self, active_map_name: &str) -> &mut MapState {
-        self.insert_if_missing(active_map_name);
-        self.0
-            .get_mut(active_map_name)
-            .expect("MapState should have been inserted")
     }
 }

@@ -1,5 +1,4 @@
 use image::{GenericImageView, Rgba, RgbaImage};
-use rocket::tokio;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -21,12 +20,9 @@ pub enum Modification {
     UnChanged,
 }
 
-struct BlockingFog {
-    fog: RgbaImage,
-}
-
+#[derive(Clone)]
 pub struct Fog {
-    blocking_fog: std::sync::Arc<std::sync::Mutex<BlockingFog>>,
+    fog: RgbaImage,
     pub path: String,
 }
 
@@ -47,72 +43,14 @@ impl<'de> Deserialize<'de> for Fog {
         let path = String::deserialize(deserializer)?;
         let image = image::open(&path).map_err(serde::de::Error::custom)?;
         Ok(Fog {
-            blocking_fog: std::sync::Arc::new(std::sync::Mutex::new(BlockingFog {
-                fog: image.to_rgba8(),
-            })),
+            fog: image.to_rgba8(),
             path,
         })
     }
 }
 
 impl Fog {
-    async fn unblock<R, F>(&self, f: F) -> R
-    where
-        F: Send + 'static + FnOnce(&mut BlockingFog, &str) -> R + Send,
-        R: Send + 'static,
-    {
-        tokio::task::spawn_blocking({
-            let fog = self.blocking_fog.clone();
-            let path = self.path.clone();
-            move || {
-                let mut fog = fog.lock().unwrap();
-                f(&mut fog, &path)
-            }
-        })
-        .await
-        .expect("tokio join failed")
-    }
-
-    pub async fn clear(&self, area: &Area) -> Result<Modification, ()> {
-        let area = area.clone();
-        self.unblock(move |fog, path| fog.clear(&area, path)).await
-    }
-
-    pub async fn refog(&self) -> Result<(), ()> {
-        self.unblock(|fog, path| fog.refog(path)).await
-    }
-
-    pub fn from_background(
-        background_name: &str,
-        background_resolution_reduction: u32,
-        backup_resolution: u32,
-    ) -> Self {
-        Fog {
-            blocking_fog: std::sync::Arc::new(std::sync::Mutex::new(BlockingFog::from_background(
-                background_name,
-                background_resolution_reduction,
-                backup_resolution,
-            ))),
-            path: background_name.to_string(),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for BlockingFog {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let path = String::deserialize(deserializer)?;
-        let image = image::open(&path).map_err(serde::de::Error::custom)?;
-        Ok(BlockingFog {
-            fog: image.to_rgba8(),
-        })
-    }
-}
-
-impl BlockingFog {
-    pub fn clear(&mut self, area: &Area, path: &str) -> Result<Modification, ()> {
+    pub fn clear(&mut self, area: &Area) -> Result<Modification, ()> {
         let fog = &mut self.fog;
         let scaled_start_x = (area.start.x * fog.width() as f32) as u32;
         let scaled_start_y = (area.start.y * fog.height() as f32) as u32;
@@ -142,20 +80,20 @@ impl BlockingFog {
         }
         println!("Fog changed: {}", change);
         if change {
-            fog.save(path).map_err(|_| ())?;
-            println!("Fog saved to {}", path);
+            self.non_blocking_save();
+            println!("Fog saved to {}", self.path);
             Ok(Modification::Changed)
         } else {
             Ok(Modification::UnChanged)
         }
     }
 
-    pub fn refog(&mut self, path: &str) -> Result<(), ()> {
+    pub fn refog(&mut self) -> Result<(), ()> {
         let fog = &mut self.fog;
         for pixel in fog.pixels_mut() {
             *pixel = Rgba([0, 0, 0, 255]);
         }
-        fog.save(path).map_err(|_| ())?;
+        self.non_blocking_save();
         Ok(())
     }
 
@@ -163,12 +101,14 @@ impl BlockingFog {
         if let Ok(image) = image::open(path) {
             let resized_image =
                 image.resize_exact(width, height, image::imageops::FilterType::Nearest);
-            return BlockingFog {
+            return Fog {
                 fog: resized_image.to_rgba8(),
+                path: path.to_string(),
             };
         }
-        BlockingFog {
+        Fog {
             fog: RgbaImage::from_pixel(width, height, Rgba([0, 0, 0, 255])),
+            path: path.to_string(),
         }
     }
 
@@ -193,8 +133,26 @@ impl BlockingFog {
             }
         };
         let fog_path = format!("static/images/fog/{}.png", Uuid::new_v4());
-        let fog = BlockingFog::new(&fog_path, width, height);
+        let fog = Fog::new(&fog_path, width, height);
         fog.fog.save(&fog_path).expect("Failed to save fog image");
         fog
+    }
+
+    pub fn write_to<W: std::io::Write + std::io::Seek>(
+        &self,
+        writer: &mut W,
+        format: image::ImageFormat,
+    ) -> Result<(), image::ImageError> {
+        self.fog.write_to(writer, format)
+    }
+
+    fn non_blocking_save(&self) {
+        let path = self.path.clone();
+        let fog = self.fog.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = fog.save(&path) {
+                eprintln!("Failed to save fog image: {}", e);
+            }
+        });
     }
 }
