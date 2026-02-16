@@ -29,7 +29,7 @@ mod tokens;
 
 use db::{load_maps_state, store_maps_state};
 use fog::{Area, Modification, Point};
-use maps::UnsyncedMaps;
+use maps::{Draw, UnsyncedMaps};
 use tokens::Token;
 
 type Maps = Mutex<UnsyncedMaps>;
@@ -50,6 +50,8 @@ enum ClientUpdate {
     Removed(String),    // Token ID of removed token
     TokenSize(u32),     // Updated token size
     GridState(bool),    // true = grid active, false = grid inactive
+    Draw(Draw),         // New drawing data
+    Shutdown,             // Signal to stop the client (e.g., on server shutdown)
 }
 
 #[get("/")]
@@ -454,8 +456,12 @@ fn get_web_socket<'a>(
                     match server_receiver.recv().await {
                         Ok(message) => {
                             let _ = stream_to_client
-                                .send(rocket_ws::Message::text(message))
+                                .send(rocket_ws::Message::text(&message))
                                 .await;
+                            if message == serde_json::to_string(&ClientUpdate::Shutdown).unwrap() {
+                                println!("Received shutdown signal, closing WebSocket connection");
+                                break;
+                            }
                         }
                         Err(error) => {
                             if error == broadcast::error::RecvError::Closed {
@@ -575,13 +581,57 @@ async fn select_map(
     Ok(())
 }
 
-#[rocket::launch]
-async fn rocket() -> _ {
+#[rocket::post("/drawing", format = "json", data = "<draw>")]
+async fn drawing_update(
+    draw: Json<Draw>,
+    active_map: &State<ActiveMap>,
+    maps: &State<Maps>,
+    client_broadcast: &State<ClientBroadcast>,
+) -> Result<(), Status> {
+    let map_name = active_map.lock().await.clone();
+    maps.lock()
+        .await
+        .access_mut(&map_name, |map_state| {
+            map_state.draws.push((*draw).clone());
+        })
+        .await;
+    let _ = client_broadcast.send(
+        serde_json::to_string(&ClientUpdate::Draw(draw.into_inner()))
+            .map_err(|_| Status::InternalServerError)?,
+    );
+    store_maps_state(maps).await;
+    Ok(())
+}
+
+#[get("/drawing")]
+async fn drawing(
+    active_map: &State<ActiveMap>,
+    maps: &State<Maps>,
+) -> Result<Json<Vec<Draw>>, Status> {
+    let map_name = active_map.lock().await.clone();
+    maps.lock()
+        .await
+        .access(&map_name, |map_state| Ok(Json(map_state.draws.clone())))
+        .await
+}
+
+async fn shutdown_signal(shutdown: rocket::Shutdown, client_broadcast: broadcast::Sender<String>) {
+    rocket::tokio::signal::ctrl_c().await.expect("failed to listen for event");
+    println!("Ctrl+C received, shutting down Rocket...");
+    // Optionally notify clients
+    let _ = client_broadcast.send(
+        serde_json::to_string(&ClientUpdate::Shutdown).unwrap()
+    );
+    shutdown.notify();
+}
+
+#[rocket::main]
+async fn main() -> Result<(), rocket::Error> {
     map_cleanup().await.expect("Map cleanup failed");
     let (client_broadcast, _) = broadcast::channel::<String>(32);
     let maps: Maps = Mutex::new(load_maps_state().await);
     let active_map: ActiveMap = Mutex::new(String::from("image.png"));
-    rocket::build()
+    let rocket = rocket::build()
         .manage(maps)
         .manage(active_map)
         .manage(client_broadcast)
@@ -604,7 +654,9 @@ async fn rocket() -> _ {
                 enable_fog,
                 fog_of_war_enabled,
                 get_web_socket,
-                select_map
+                select_map,
+                drawing_update,
+                drawing
             ],
         )
         .mount("/select_map", routes![map_selection])
@@ -612,5 +664,9 @@ async fn rocket() -> _ {
         .configure(rocket::Config::figment().merge(("port", 8001)))
         .configure(
             rocket::Config::figment().merge(rocket::figment::providers::Toml::file("Rocket.toml")),
-        )
+        ).ignite().await.expect("Failed to ignite Rocket");
+    let shutdown = rocket.shutdown();
+    rocket::tokio::spawn(shutdown_signal(shutdown, rocket.state::<ClientBroadcast>().unwrap().clone()));
+    rocket.launch().await?;
+    Ok(())
 }

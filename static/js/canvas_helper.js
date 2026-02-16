@@ -23,6 +23,12 @@ import {
     gm_mode,
 } from './user_elements.js';
 
+import {
+    drawAllDrawings,
+} from './draw_helper.js';
+
+export const tokenGroups = new Map();
+
 export function resizeCanvas() {
     const old_width = canvas_container.width;
     const old_height = canvas_container.height;
@@ -37,44 +43,40 @@ export function resizeCanvas() {
     }
 }
 
-// Create Konva stage and layers (once)
 let backgroundLayer, fogLayer, underFogLayer, overFogLayer, overlayLayer;
 export let brushLayer;
 export let stage;
 function setupKonva() {
-    //if (stage) return; // Only set up once
     stage = new Konva.Stage({
         container: 'canvas-container',
         width: canvas_container.width,
         height: canvas_container.height,
-        //width: window.innerWidth,
-        //height: window.innerHeight,
     });
     backgroundLayer = new Konva.Layer();
     underFogLayer = new Konva.Layer();
     fogLayer = new Konva.Layer();
     overFogLayer = new Konva.Layer();
     overlayLayer = new Konva.Layer();
+    brushLayer = new Konva.Layer();
     stage.add(backgroundLayer);
     stage.add(underFogLayer);
     stage.add(fogLayer);
     stage.add(overFogLayer);
     stage.add(overlayLayer);
-    brushLayer = new Konva.Layer();
     stage.add(brushLayer);
 }
 
 export function toRelativeCanvasPosition(absPosition) {
     return {
-        x: absPosition.x / stage.width(),
-        y: absPosition.y / stage.height()
+        x: absPosition.x / canvas_container.width,
+        y: absPosition.y / canvas_container.height
     };
 }
 
 export function toAbsoluteCanvasPosition(relativePosition) {
     return {
-        x: relativePosition.x * stage.width(),
-        y: relativePosition.y * stage.height()
+        x: relativePosition.x * canvas_container.width,
+        y: relativePosition.y * canvas_container.height
     };
 }
 
@@ -129,8 +131,8 @@ export async function drawBackground() {
             image: background,
             x: 0,
             y: 0,
-            width: stage.width(),
-            height: stage.height(),
+            width: canvas_container.width,
+            height: canvas_container.height,
         });
         backgroundLayer.add(bgImg);
     } else {
@@ -146,6 +148,7 @@ export async function drawBackground() {
 export async function drawTokens() {
     underFogLayer.destroyChildren();
     overFogLayer.destroyChildren();
+    tokenGroups.clear();
     for (const token of tokens.values()) {
         if (token.hidden) {
             addTokenToLayer(token, underFogLayer);
@@ -164,8 +167,8 @@ export function drawFogInitial() {
                 image: fog,
                 x: 0,
                 y: 0,
-                width: stage.width(),
-                height: stage.height(),
+                width: canvas_container.width,
+                height: canvas_container.height,
                 opacity: gm_mode ? 0.5 : 1.0,
             });
             fogLayer.add(fogImage);
@@ -185,8 +188,8 @@ export function updateFogDraw() {
                     image: fog,
                     x: 0,
                     y: 0,
-                    width: stage.width(),
-                    height: stage.height(),
+                    width: canvas_container.width,
+                    height: canvas_container.height,
                     opacity: gm_mode ? 0.5 : 1.0,
                 });
                 fogLayer.add(fogImage);
@@ -210,12 +213,13 @@ export function drawAll() {
     drawFogInitial();
     drawTokens();
     drawOverlay();
+    drawAllDrawings();
 }
 
 function drawGrid() {
     const tokenSize = getTokenSize();
-    const width = stage.width();
-    const height = stage.height();
+    const width = canvas_container.width;
+    const height = canvas_container.height;
 
     for (let x = 0; x <= width; x += tokenSize) {
         const line = new Konva.Line({
@@ -239,7 +243,7 @@ function addTokenToLayer(token, layer) {
     const tokenSize = getTokenSize();
     if (token.img.complete) {
         const tokenGroup = new Konva.Group();
-        const abs = toAbsoluteCanvasPosition({ x: token.x, y: token.y });
+        const abs = { x: 0, y: 0 };
         const tokenImg = new Konva.Image({
             image: token.img,
             x: abs.x,
@@ -249,26 +253,39 @@ function addTokenToLayer(token, layer) {
         });
         tokenGroup.add(tokenImg);
 
-        if (token.dead) {
-            const cross = new Konva.Group();
-            cross.add(new Konva.Line({
-                points: [abs.x, abs.y, abs.x + tokenSize, abs.y + tokenSize],
-                stroke: '#8B4513',
-                strokeWidth: tokenSize / 10,
-            }));
-            cross.add(new Konva.Line({
-                points: [abs.x + tokenSize, abs.y, abs.x, abs.y + tokenSize],
-                stroke: '#8B4513',
-                strokeWidth: tokenSize / 10,
-            }));
-            tokenGroup.add(cross);
-        }
+        const cross = new Konva.Group();
+        cross.add(new Konva.Line({
+            points: [abs.x, abs.y, abs.x + tokenSize, abs.y + tokenSize],
+            stroke: '#8B4513',
+            strokeWidth: tokenSize / 10,
+        }));
+        cross.add(new Konva.Line({
+            points: [abs.x + tokenSize, abs.y, abs.x, abs.y + tokenSize],
+            stroke: '#8B4513',
+            strokeWidth: tokenSize / 10,
+        }));
+        tokenGroup.add(cross);
         layer.add(tokenGroup);
+        tokenGroups.set(token.id, { "group": tokenGroup, "layer": layer, "cross": cross });
+        drawToken(token);
     } else {
         console.log('Image not loaded yet:', token.img.src);
     }
 }
 
 export function drawToken(token) {
-    drawTokens();
+    const tokenData = tokenGroups.get(token.id);
+    if (tokenData) {
+        const shouldBeInLayer = token.hidden ? underFogLayer : overFogLayer;
+        if (tokenData.layer !== shouldBeInLayer) {
+            tokenData.group.moveTo(shouldBeInLayer);
+            tokenData.layer.draw();
+            tokenData.layer = shouldBeInLayer;
+        }
+        tokenData.group.position(toAbsoluteCanvasPosition({ x: token.x, y: token.y }));
+        tokenData.cross.visible(token.dead);
+        tokenData.layer.draw();
+    } else {
+        addTokenToLayer(token, token.hidden ? underFogLayer : overFogLayer);
+    }
 }

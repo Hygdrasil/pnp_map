@@ -30,9 +30,28 @@ import {
 
 const canvas = document.getElementById('canvas-container');
 
+document.addEventListener('DOMContentLoaded', () => {
+    // Set "drag" as the default selected mouse action
+    const dragRadio = document.querySelector('input[type="radio"][name="mouseAction"][value="drag"]');
+    if (dragRadio) {
+        dragRadio.checked = true;
+        if (typeof updateMouseAction === "function") {
+            updateMouseAction("drag");
+        }
+    }
+});
+
 function updateMouseAction(selectedValue) {
     currentToken = null;
     mouseAction = selectedValue;
+    const drawOptions = document.getElementById('draw-options');
+    if (drawOptions) {
+        if (selectedValue === 'draw') {
+            drawOptions.style.display = 'block';
+        } else {
+            drawOptions.style.display = 'none';
+        }
+    }
 }
 
 window.updateMouseAction = updateMouseAction;

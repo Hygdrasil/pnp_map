@@ -6,11 +6,18 @@ use crate::fog::Fog;
 use crate::settings;
 use crate::tokens::Token;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub enum DrawMode {
+    Brush,
+    Erase,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Draw {
     pub color: [u32; 3],
-    pub size: u32,
-    pub points: Vec<(f32, f32)>,
+    pub width: u32,
+    pub points: Vec<[f32; 2]>,
+    pub mode: DrawMode,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -20,6 +27,7 @@ pub struct MapState {
     pub grid_active: bool,
     pub fog: Fog,
     pub fog_enabled: bool,
+    pub draws: Vec<Draw>, // maybe a list would be better, but we will see how it performs with a vector first
 }
 
 #[derive(Serialize, Deserialize)]
@@ -83,6 +91,7 @@ impl UnsyncedMaps {
                     grid_active: true,
                     fog: Fog::from_background(map_name, settings::FOG_RESOLUTION_REDUCTION, 200),
                     fog_enabled: true,
+                    draws: Vec::new(),
                 },
             );
         }
