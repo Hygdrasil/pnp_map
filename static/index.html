@@ -38,33 +38,44 @@
                     checked label="Move Token">
                 <input class="" type="radio" name="mouseAction" value="defog" onchange="updateMouseAction(this.value)"
                     label="Defog">
-                <input class="gm-only" type="radio" name="mouseAction" value="removeToken"
+                <input class="gm-only" type="radio" name="mouseAction" value="Remove"
                     onchange="updateMouseAction(this.value)" label="Remove Token">
-                <input class="gm-only" type="radio" name="mouseAction" value="hideToken"
+                <input class="gm-only" type="radio" name="mouseAction" value="ToggleHidden"
                     onchange="updateMouseAction(this.value)" label="Hide Token">
-                <input class="gm-only" type="radio" name="mouseAction" value="markDead"
+                <input class="gm-only" type="radio" name="mouseAction" value="ToggleDead"
                     onchange="updateMouseAction(this.value)" label="Mark Dead">
                 <input class="gm-only" type="radio" name="mouseAction" value="draw"
                     onchange="updateMouseAction(this.value)" label="Draw">
+                <input class="gm-only" type="radio" name="mouseAction" value="modifyToken"
+                    onchange="updateMouseAction(this.value)" label="Modify Token">
             </div>
             <label for="tokenSize" class="nav-link gm-only">Token Size:</label>
             <input type="range" class="form-control-range token-size-slider gm-only" id="tokenSize" min="5" max="200"
                 value="40">
 
             <div id="draw-options" style="display:none; margin-top:10px;">
-                <div>
-                    <label><input type="radio" name="drawMode" value="Brush" checked> Draw</label>
-                    <label><input type="radio" name="drawMode" value="Erase"> Erase</label>
+                <div class="radio-group">
+                    <input type="radio" name="drawMode" value="Brush" checked label="Draw">
+                    <input type="radio" name="drawMode" value="Erase" label="Erase">
                 </div>
                 <div>
-                    <label for="drawColor">Color:</label>
+                    <label for="drawColor" class="nav-link">Color:</label>
                     <input type="color" id="drawColor" name="drawColor" value="#df4b26">
                 </div>
                 <div>
-                    <label for="drawWidth">Width:</label>
-                    <input type="range" id="drawWidth" name="drawWidth" min="1" max="30" value="5">
+                    <label for="drawWidth" class="nav-link">Width:</label>
+                    <input type="range" class="form-control-range token-size-slider" id="drawWidth" name="drawWidth"
+                        min="1" max="100" value="5">
                 </div>
             </div>
+
+            <div id="token-options" class="radio-group">
+                <input type="radio" name="tokenAction" value="IncreaseSize" checked label="Bigger">
+                <input type="radio" name="tokenAction" value="DecreaseSize" label="Smaller">
+                <input type="radio" name="tokenAction" value="RotateCW" label="Rotate CW">
+                <input type="radio" name="tokenAction" value="RotateCCW" label="Rotate CCW">
+            </div>
+
         </div>
     </nav>
 

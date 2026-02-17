@@ -5,7 +5,6 @@ export let mouseAction = 'drag';
 
 import {
     toRelativeCanvasPosition,
-    getRelativeTokenPosition,
     isHoveringToken,
     drawToken,
     drawOverlay,
@@ -15,7 +14,8 @@ import {
     tokens,
     postToken,
     addToken,
-    handleTokenModification
+    handleTokenModification,
+    tokenMouseUp
 } from './images.js';
 
 import {
@@ -51,6 +51,12 @@ function updateMouseAction(selectedValue) {
         } else {
             drawOptions.style.display = 'none';
         }
+
+        if (selectedValue === 'modifyToken') {
+            document.getElementById('token-options').style.display = 'block';
+        } else {
+            document.getElementById('token-options').style.display = 'none';
+        }
     }
 }
 
@@ -82,6 +88,8 @@ function onTouchStart(position) {
             lastMovePosition = position;
             drawMouseDown(position);
             return true;
+        case 'modifyToken':
+            return true;
         default: return false
     }
 }
@@ -97,6 +105,8 @@ async function onTouchMove(position) {
         case 'draw':
             lastMovePosition = position;
             drawMouseMove(position);
+            return true;
+        case 'modifyToken':
             return true;
         default:
             return true;
@@ -117,6 +127,9 @@ async function onTouchEnd(position) {
         case 'draw':
             drawMouseUp(position);
             return true;
+        case 'modifyToken':
+            tokenMouseUp(position);
+            return true;
         default:
             let clickedToken = currentToken;
             if (clickedToken === selectTokenAtPosition(position) && clickedToken) {
@@ -128,7 +141,7 @@ async function onTouchEnd(position) {
 }
 function moveSelectedToken(mousePosition) {
     if (currentToken && currentToken.isDragging) {
-        const newPosition = getRelativeTokenPosition(mousePosition);
+        const newPosition = mousePosition;
         currentToken.x = newPosition.x;
         currentToken.y = newPosition.y;
         drawToken(currentToken);
@@ -219,7 +232,7 @@ canvas.addEventListener('drop', async (event) => {
 
         if (response.ok) {
             const token = await response.json();
-            const tokenPosition = getRelativeTokenPosition(mousePos);
+            const tokenPosition = mousePos;
             token.x = tokenPosition.x;
             token.y = tokenPosition.y;
             const registerResponse = await fetch('/api/token_register', {

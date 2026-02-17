@@ -5,6 +5,9 @@
 - fix bar position
 - sometimes the initialisation is hanging (maybe fixed)
 - ✔ switching from unfugt map to fogt map does not display flog on later map
+- drawing styling
+- ✔ gracefull shutdown
+- minor issues with token selection
 
 ## features
 1. ✔ storing state
@@ -18,5 +21,13 @@
 1. snap to grid
 1. ✔ clear tokens from map
 1. display move distance
-1. drawing
+1. ✔drawing
+1. ✔token size 
+1. ✔token rotation
 1. upload on touchdevices
+1. not connected indication
+1. dashed circle to indicate draw size
+
+## architecture
+- loading only one mapstate
+- dedicated store action
