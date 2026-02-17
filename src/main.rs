@@ -51,7 +51,7 @@ enum ClientUpdate {
     TokenSize(u32),     // Updated token size
     GridState(bool),    // true = grid active, false = grid inactive
     Draw(Draw),         // New drawing data
-    Shutdown,             // Signal to stop the client (e.g., on server shutdown)
+    Shutdown,           // Signal to stop the client (e.g., on server shutdown)
 }
 
 #[get("/")]
@@ -124,14 +124,14 @@ async fn update_token_positions(
 #[rocket::post("/modify_token/<token_id>", format = "json", data = "<modification>")]
 async fn modify_token(
     token_id: &str,
-    modification: Json<&str>,
+    modification: Json<tokens::Modification>,
     active_map: &State<ActiveMap>,
     maps: &State<Maps>,
     client_broadcast: &State<ClientBroadcast>,
 ) -> Result<(), Status> {
     let modification = *modification;
     let active_map = active_map.lock().await;
-    if modification == "removeToken" {
+    if modification == tokens::Modification::Remove {
         maps.lock()
             .await
             .access_mut(&active_map, |map_state| {
@@ -148,11 +148,6 @@ async fn modify_token(
             .expect("Failed to serialize token removal message");
         let _ = client_broadcast.send(message);
     } else {
-        let modification = match modification {
-            "markDead" => tokens::Modification::ToggleDead,
-            "hideToken" => tokens::Modification::ToggleHidden,
-            _ => return Err(Status::BadRequest)?,
-        };
         let token = maps
             .lock()
             .await
@@ -232,6 +227,8 @@ async fn upload_token(mut file: TempFile<'_>) -> Result<Json<Token>, Status> {
         y: 0.0,
         dead: false,
         hidden: false,
+        rotation: 0.0,
+        size: 1.0,
     };
 
     Ok(Json(new_token))
@@ -616,12 +613,12 @@ async fn drawing(
 }
 
 async fn shutdown_signal(shutdown: rocket::Shutdown, client_broadcast: broadcast::Sender<String>) {
-    rocket::tokio::signal::ctrl_c().await.expect("failed to listen for event");
+    rocket::tokio::signal::ctrl_c()
+        .await
+        .expect("failed to listen for event");
     println!("Ctrl+C received, shutting down Rocket...");
     // Optionally notify clients
-    let _ = client_broadcast.send(
-        serde_json::to_string(&ClientUpdate::Shutdown).unwrap()
-    );
+    let _ = client_broadcast.send(serde_json::to_string(&ClientUpdate::Shutdown).unwrap());
     shutdown.notify();
 }
 
@@ -664,9 +661,15 @@ async fn main() -> Result<(), rocket::Error> {
         .configure(rocket::Config::figment().merge(("port", 8001)))
         .configure(
             rocket::Config::figment().merge(rocket::figment::providers::Toml::file("Rocket.toml")),
-        ).ignite().await.expect("Failed to ignite Rocket");
+        )
+        .ignite()
+        .await
+        .expect("Failed to ignite Rocket");
     let shutdown = rocket.shutdown();
-    rocket::tokio::spawn(shutdown_signal(shutdown, rocket.state::<ClientBroadcast>().unwrap().clone()));
+    rocket::tokio::spawn(shutdown_signal(
+        shutdown,
+        rocket.state::<ClientBroadcast>().unwrap().clone(),
+    ));
     rocket.launch().await?;
     Ok(())
 }

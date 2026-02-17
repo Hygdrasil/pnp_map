@@ -1,3 +1,7 @@
+import {
+    isHoveringToken
+} from './canvas_helper.js';
+
 export const tokens = new Map();
 export const background = new Image();
 export let fog = new Image();
@@ -24,7 +28,9 @@ export function addToken(token) {
                 hidden: token.hidden,
                 id: token.id,
                 isDragging: false,
-                img: tokenImage
+                img: tokenImage,
+                size: token.size,
+                rotation: token.rotation
             });
             console.log('Loaded image for token:', token.id);
             resolve();
@@ -34,6 +40,15 @@ export function addToken(token) {
         };
         tokenImage.src = token.path;
     });
+}
+
+export function tokenMouseUp(position) {
+    const currentToken = [...tokens.values()].reverse().find(token => isHoveringToken(token, position));
+    if (currentToken) {
+        handleTokenModification(currentToken, document.querySelector('input[name="tokenAction"]:checked').value);
+    } else {
+        console.warn('No token found at position:', position);
+    }
 }
 
 export async function handleTokenModification(token, mouseAction) {

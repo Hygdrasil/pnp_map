@@ -80,26 +80,18 @@ export function toAbsoluteCanvasPosition(relativePosition) {
     };
 }
 
-export function getRelativeTokenPosition(mousePosition) {
-    const tokenSize = getTokenSize();
-    const relativeTokenWidth = tokenSize / canvas_container.width;
-    const relativeTokenHeight = tokenSize / canvas_container.height;
-    let tokenX = mousePosition.x - relativeTokenWidth / 2;
-    tokenX = Math.max(0, Math.min(tokenX, 1 - relativeTokenWidth));
-    let tokenY = mousePosition.y - relativeTokenHeight / 2;
-    tokenY = Math.max(0, Math.min(tokenY, 1 - relativeTokenHeight));
-    return { x: tokenX, y: tokenY };
-}
-
 export function isHoveringToken(token, mousePos) {
-    const tokenSize = getTokenSize()
-    const relativeTokenWidth = tokenSize / canvas_container.width;
-    const relativeTokenHeight = tokenSize / canvas_container.height;
+    const tokenSize = getTokenSize() * token.size / 2;
+    mousePos = toAbsoluteCanvasPosition(mousePos);
+    const { x: tokenX, y: tokenY } = toAbsoluteCanvasPosition({ x: token.x, y: token.y });
+    console.log('Checking token:', token.id, 'at position:', tokenX, tokenY, 'with size:', tokenSize, mousePos);
+    //const relativeTokenWidth = tokenSize / canvas_container.width;
+    //const relativeTokenHeight = tokenSize / canvas_container.height;
     return (
-        mousePos.x > token.x &&
-        mousePos.x < token.x + relativeTokenWidth &&
-        mousePos.y > token.y &&
-        mousePos.y < token.y + relativeTokenHeight
+        mousePos.x > tokenX - tokenSize &&
+        mousePos.x < tokenX + tokenSize * 2 &&
+        mousePos.y > tokenY - tokenSize &&
+        mousePos.y < tokenY + tokenSize * 2
     );
 }
 
@@ -243,7 +235,7 @@ function addTokenToLayer(token, layer) {
     const tokenSize = getTokenSize();
     if (token.img.complete) {
         const tokenGroup = new Konva.Group();
-        const abs = { x: 0, y: 0 };
+        const abs = { x: -tokenSize / 2, y: -tokenSize / 2 };
         const tokenImg = new Konva.Image({
             image: token.img,
             x: abs.x,
@@ -266,6 +258,7 @@ function addTokenToLayer(token, layer) {
         }));
         tokenGroup.add(cross);
         layer.add(tokenGroup);
+
         tokenGroups.set(token.id, { "group": tokenGroup, "layer": layer, "cross": cross });
         drawToken(token);
     } else {
@@ -282,8 +275,22 @@ export function drawToken(token) {
             tokenData.layer.draw();
             tokenData.layer = shouldBeInLayer;
         }
-        tokenData.group.position(toAbsoluteCanvasPosition({ x: token.x, y: token.y }));
         tokenData.cross.visible(token.dead);
+
+        if (token.size != tokenData.group.scaleX()) {
+            tokenData.group.scale({ x: token.size, y: token.size });
+        }
+
+        const tokenSize = getTokenSize();
+        const offset = (tokenSize * token.size) / 4;
+
+        if (token.rotation % 360 != tokenData.group.rotation()) {
+            tokenData.group.rotation(token.rotation);
+        }
+        let position = toAbsoluteCanvasPosition({ x: token.x, y: token.y });
+        position.x += offset;
+        position.y += offset;
+        tokenData.group.position(position);
         tokenData.layer.draw();
     } else {
         addTokenToLayer(token, token.hidden ? underFogLayer : overFogLayer);

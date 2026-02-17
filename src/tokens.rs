@@ -8,12 +8,20 @@ pub struct Token {
     pub x: f32, // X position
     pub y: f32, // Y position
     pub dead: bool,
-    pub hidden: bool
+    pub hidden: bool,
+    pub rotation: f32, // Rotation in degrees
+    pub size: f32,     // size relative to grid size
 }
 
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
 pub enum Modification {
     ToggleDead,
     ToggleHidden,
+    IncreaseSize,
+    DecreaseSize,
+    RotateCW,
+    RotateCCW,
+    Remove,
 }
 
 impl Token {
@@ -28,6 +36,21 @@ impl Token {
             }
             Modification::ToggleHidden => {
                 self.hidden = !self.hidden;
+            }
+            Modification::IncreaseSize => {
+                self.size += 0.1;
+            }
+            Modification::DecreaseSize => {
+                self.size = (self.size - 0.25).max(0.25);
+            }
+            Modification::RotateCW => {
+                self.rotation = (self.rotation + 45.0) % 360.0;
+            }
+            Modification::RotateCCW => {
+                self.rotation = (self.rotation - 45.0 + 360.0) % 360.0;
+            }
+            Modification::Remove => {
+                // No action needed here, the token will be removed in the map state
             }
         }
     }
