@@ -43,7 +43,8 @@ export function resizeCanvas() {
     }
 }
 
-let backgroundLayer, fogLayer, underFogLayer, overFogLayer, overlayLayer;
+let backgroundLayer, fogLayer, underFogLayer, overFogLayer;
+export let overlayLayer;
 export let brushLayer;
 export let stage;
 function setupKonva() {
@@ -84,9 +85,6 @@ export function isHoveringToken(token, mousePos) {
     const tokenSize = getTokenSize() * token.size / 2;
     mousePos = toAbsoluteCanvasPosition(mousePos);
     const { x: tokenX, y: tokenY } = toAbsoluteCanvasPosition({ x: token.x, y: token.y });
-    console.log('Checking token:', token.id, 'at position:', tokenX, tokenY, 'with size:', tokenSize, mousePos);
-    //const relativeTokenWidth = tokenSize / canvas_container.width;
-    //const relativeTokenHeight = tokenSize / canvas_container.height;
     return (
         mousePos.x > tokenX - tokenSize &&
         mousePos.x < tokenX + tokenSize * 2 &&
