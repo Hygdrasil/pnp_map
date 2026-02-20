@@ -40,6 +40,13 @@ canvas-container {
     height: auto;
 }
 
+.navbar-toggler {
+    /*position: absolute;*/
+    /*top: 20px;*/
+    /*right: 20px;*/
+    z-index: 1100;
+}
+
 .navbar {
     position: absolute;
     top: 20px;
@@ -74,17 +81,6 @@ canvas-container {
     /* Gold on hover */
     text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.8);
     /* Deeper shadow on hover */
-}
-
-.navbar-toggler,
-.navbar-toggler-close {
-    border: none;
-    /* Remove border */
-}
-
-.navbar-toggler-icon {
-    background-color: #FFD700;
-    /* Gold color for the toggler icon */
 }
 
 h1 {

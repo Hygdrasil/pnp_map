@@ -2,12 +2,12 @@
 
 ## bugs
 - ✔ same fog is used for each background
-- fix bar position
-- sometimes the initialisation is hanging (maybe fixed)
+- ✔ fix bar position
+- ✔ sometimes the initialisation is hanging
 - ✔ switching from unfugt map to fogt map does not display flog on later map
-- drawing styling
+- ✔ drawing styling
 - ✔ gracefull shutdown
-- minor issues with token selection
+- verry minor issues with token selection (selection space is sligtly to big)
 
 ## features
 1. ✔ storing state
@@ -18,7 +18,6 @@
 1. display map name on selection
 1. upload of maps
 1. ✔ hide map select for pcs
-1. snap to grid
 1. ✔ clear tokens from map
 1. display move distance
 1. ✔drawing
@@ -26,7 +25,8 @@
 1. ✔token rotation
 1. upload on touchdevices
 1. not connected indication
-1. dashed circle to indicate draw size
+1. snap to grid
+1. ✔ dashed circle to indicate draw size
 
 ## architecture
 - loading only one mapstate

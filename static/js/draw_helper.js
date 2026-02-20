@@ -2,6 +2,7 @@ import 'https://cdn.jsdelivr.net/npm/konva@10.2.0/konva.min.js';
 
 import {
     brushLayer,
+    overlayLayer,
     toAbsoluteCanvasPosition,
 } from './canvas_helper.js';
 
@@ -36,8 +37,28 @@ export function drawMouseDown(position) {
     brushLayer.add(lastLine);
 }
 
+function drawOverlay(position) {
+    overlayLayer.destroyChildren();
+    strokeWidth = parseInt(document.getElementById('drawWidth').value, 10);
+    const absolutePosition = toAbsoluteCanvasPosition(position);
+    const rect = new Konva.Circle({
+        x: absolutePosition.x,
+        y: absolutePosition.y,
+        radius: strokeWidth / 2,
+        stroke: "white",
+        strokeWidth: 2,
+        dash: [5, 5],
+    });
+    overlayLayer.add(rect);
+    overlayLayer.draw();
+
+}
+
 export function drawMouseMove(position) {
-    if (!lastLine) return;
+    if (!lastLine) {
+        drawOverlay(position);
+        return;
+    }
     const absolute = toAbsoluteCanvasPosition(position);
     currentDrawing.push([position.x, position.y]);
     const newPoints = lastLine.points().concat([absolute.x, absolute.y]);
