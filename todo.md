@@ -8,6 +8,7 @@
 - ✔ drawing styling
 - ✔ gracefull shutdown
 - verry minor issues with token selection (selection space is sligtly to big)
+- ✔move draw inicator along even in drawing
 
 ## features
 1. ✔ storing state
@@ -29,5 +30,5 @@
 1. ✔ dashed circle to indicate draw size
 
 ## architecture
-- loading only one mapstate
-- dedicated store action
+- ✔loading only one mapstate
+- ✔dedicated store action

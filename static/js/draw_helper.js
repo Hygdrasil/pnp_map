@@ -55,10 +55,7 @@ function drawOverlay(position) {
 }
 
 export function drawMouseMove(position) {
-    if (!lastLine) {
-        drawOverlay(position);
-        return;
-    }
+    drawOverlay(position);
     const absolute = toAbsoluteCanvasPosition(position);
     currentDrawing.push([position.x, position.y]);
     const newPoints = lastLine.points().concat([absolute.x, absolute.y]);
