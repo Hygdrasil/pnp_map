@@ -9,6 +9,9 @@
 - ✔ gracefull shutdown
 - verry minor issues with token selection (selection space is sligtly to big)
 - ✔move draw inicator along even in drawing
+- ✔upload of gelatius cube results in error 
+- upload of tokens needs reload
+- token size by upload to small
 
 ## features
 1. ✔ storing state
@@ -28,6 +31,7 @@
 1. not connected indication
 1. snap to grid
 1. ✔ dashed circle to indicate draw size
+1. auto add player chars
 
 ## architecture
 - ✔loading only one mapstate
