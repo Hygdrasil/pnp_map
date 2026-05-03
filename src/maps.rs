@@ -68,7 +68,7 @@ impl UnsyncedMaps {
                     dead: false,
                     hidden: false,
                     rotation: 90.0,
-                    size: 2.0,
+                    size: 1.0,
                 },
                 Token {
                     path: String::from("images/token/scipio_token.png"),
@@ -78,7 +78,7 @@ impl UnsyncedMaps {
                     dead: false,
                     hidden: false,
                     rotation: 360.0,
-                    size: 0.5,
+                    size: 1.0,
                 },
                 Token {
                     path: String::from("images/token/xylia_token.png"),
@@ -88,7 +88,7 @@ impl UnsyncedMaps {
                     dead: false,
                     hidden: false,
                     rotation: 270.0,
-                    size: 1.5,
+                    size: 1.0,
                 },
             ];
             maps.insert(

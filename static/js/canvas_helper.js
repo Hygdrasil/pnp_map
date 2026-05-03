@@ -56,15 +56,15 @@ function setupKonva() {
     backgroundLayer = new Konva.Layer();
     underFogLayer = new Konva.Layer();
     fogLayer = new Konva.Layer();
+    brushLayer = new Konva.Layer();
     overFogLayer = new Konva.Layer();
     overlayLayer = new Konva.Layer();
-    brushLayer = new Konva.Layer();
     stage.add(backgroundLayer);
     stage.add(underFogLayer);
     stage.add(fogLayer);
+    stage.add(brushLayer);
     stage.add(overFogLayer);
     stage.add(overlayLayer);
-    stage.add(brushLayer);
 }
 
 export function toRelativeCanvasPosition(absPosition) {
