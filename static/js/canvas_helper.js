@@ -2,7 +2,6 @@ import 'https://cdn.jsdelivr.net/npm/konva@10.2.0/konva.min.js';
 
 export const canvas_container = document.getElementById('canvas-container');
 
-
 import {
     tokens,
     background,
@@ -29,10 +28,22 @@ import {
 
 export const tokenGroups = new Map();
 
+// Zoom configuration
+const ZOOM_CONFIG = {
+    MIN_ZOOM: 0.5,
+    MAX_ZOOM: 3,
+    ZOOM_STEP: 0.1,
+    WHEEL_ZOOM_SPEED: 0.05,
+};
+
+export let currentZoom = 1;
+let isPanning = false;
+let panStartPos = null;
+
 export function resizeCanvas() {
     const old_width = canvas_container.width;
     const old_height = canvas_container.height;
-    canvas_container.width = window.innerWidth - 20; // Adjust for borders
+    canvas_container.width = window.innerWidth - 20;
     if (background.complete) {
         canvas_container.height = canvas_container.width / background.width * background.height;
     } else {
@@ -47,6 +58,7 @@ let backgroundLayer, fogLayer, underFogLayer, overFogLayer;
 export let overlayLayer;
 export let brushLayer;
 export let stage;
+
 function setupKonva() {
     stage = new Konva.Stage({
         container: 'canvas-container',
@@ -65,6 +77,149 @@ function setupKonva() {
     stage.add(brushLayer);
     stage.add(overFogLayer);
     stage.add(overlayLayer);
+
+    setupZoomControls();
+}
+
+function setupZoomControls() {
+    // Mouse wheel zoom
+    canvas_container.addEventListener('wheel', handleMouseWheelZoom, { passive: false });
+
+    // Touch pinch zoom
+    canvas_container.addEventListener('touchmove', handleTouchPinch, { passive: false });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', handleKeyboardZoom);
+}
+
+function handleMouseWheelZoom(e) {
+    e.preventDefault();
+
+    const mousePos = stage.getPointerPosition();
+    const oldZoom = currentZoom;
+
+    // Zoom in/out based on wheel direction
+    const zoomChange = e.deltaY > 0 ? -ZOOM_CONFIG.WHEEL_ZOOM_SPEED : ZOOM_CONFIG.WHEEL_ZOOM_SPEED;
+    const newZoom = Math.max(
+        ZOOM_CONFIG.MIN_ZOOM,
+        Math.min(ZOOM_CONFIG.MAX_ZOOM, currentZoom + zoomChange)
+    );
+
+    if (newZoom === currentZoom) return;
+
+    currentZoom = newZoom;
+    applyZoom(mousePos, oldZoom, newZoom);
+}
+
+function handleTouchPinch(e) {
+    if (e.touches.length !== 2) return;
+
+    e.preventDefault();
+
+    const touch1 = e.touches[0];
+    const touch2 = e.touches[1];
+
+    const distance = Math.hypot(
+        touch1.clientX - touch2.clientX,
+        touch1.clientY - touch2.clientY
+    );
+
+    if (!window.lastPinchDistance) {
+        window.lastPinchDistance = distance;
+        return;
+    }
+
+    const oldZoom = currentZoom;
+    const zoomChange = (distance - window.lastPinchDistance) * 0.005; // Sensitivity factor
+    const newZoom = Math.max(
+        ZOOM_CONFIG.MIN_ZOOM,
+        Math.min(ZOOM_CONFIG.MAX_ZOOM, currentZoom + zoomChange)
+    );
+
+    if (newZoom !== currentZoom) {
+        const midX = (touch1.clientX + touch2.clientX) / 2;
+        const midY = (touch1.clientY + touch2.clientY) / 2;
+        const rect = canvas_container.getBoundingClientRect();
+        const centerPos = {
+            x: midX - rect.left,
+            y: midY - rect.top
+        };
+
+        currentZoom = newZoom;
+        applyZoom(centerPos, oldZoom, newZoom);
+    }
+
+    window.lastPinchDistance = distance;
+}
+
+function handleTouchEnd(e) {
+    window.lastPinchDistance = null;
+}
+
+function handleKeyboardZoom(e) {
+    if (e.ctrlKey || e.metaKey) {
+        const oldZoom = currentZoom;
+        let newZoom = currentZoom;
+
+        if (e.key === '+' || e.key === '=') {
+            e.preventDefault();
+            newZoom = Math.min(ZOOM_CONFIG.MAX_ZOOM, currentZoom + ZOOM_CONFIG.ZOOM_STEP);
+        } else if (e.key === '-' || e.key === '_') {
+            e.preventDefault();
+            newZoom = Math.max(ZOOM_CONFIG.MIN_ZOOM, currentZoom - ZOOM_CONFIG.ZOOM_STEP);
+        } else if (e.key === '0') {
+            e.preventDefault();
+            newZoom = 1; // Reset zoom
+        }
+
+        if (newZoom !== oldZoom) {
+            currentZoom = newZoom;
+            const centerPos = {
+                x: canvas_container.width / 2,
+                y: canvas_container.height / 2
+            };
+            applyZoom(centerPos, oldZoom, newZoom);
+        }
+    }
+}
+
+function applyZoom(centerPos, oldZoom, newZoom) {
+    // Calculate the position in the old coordinate system
+    const oldPos = stage.getAbsolutePosition();
+
+    // Adjust scale to maintain center point during zoom
+    if (centerPos) {
+        const posX = (centerPos.x - oldPos.x) / oldZoom;
+        const posY = (centerPos.y - oldPos.y) / oldZoom;
+
+        const newAbsPos = {
+            x: centerPos.x - posX * newZoom,
+            y: centerPos.y - posY * newZoom,
+        };
+
+        stage.position(newAbsPos);
+    }
+
+    stage.scale({ x: newZoom, y: newZoom });
+    stage.batchDraw();
+}
+
+export function zoomToFit() {
+    const padding = 0.1;
+    const scaleX = (canvas_container.width * (1 - padding)) / stage.width();
+    const scaleY = (canvas_container.height * (1 - padding)) / stage.height();
+    currentZoom = Math.min(scaleX, scaleY, ZOOM_CONFIG.MAX_ZOOM);
+
+    stage.scale({ x: currentZoom, y: currentZoom });
+    stage.position({ x: 0, y: 0 });
+    stage.batchDraw();
+}
+
+export function resetZoom() {
+    currentZoom = 1;
+    stage.scale({ x: 1, y: 1 });
+    stage.position({ x: 0, y: 0 });
+    stage.batchDraw();
 }
 
 export function toRelativeCanvasPosition(absPosition) {
@@ -95,7 +250,6 @@ export function isHoveringToken(token, mousePos) {
 
 export function drawOverlay() {
     overlayLayer.destroyChildren();
-    // Draw defog rectangle
     if ((mouseAction === 'defog') && defogStartPosition && lastMovePosition) {
         const absoluteDefogStartPosition = toAbsoluteCanvasPosition(defogStartPosition);
         const absoluteLastMovePosition = toAbsoluteCanvasPosition(lastMovePosition);
@@ -110,12 +264,10 @@ export function drawOverlay() {
         });
         overlayLayer.add(rect);
     }
-
 }
 
 export async function drawBackground() {
     backgroundLayer.destroyChildren();
-    // Draw background
     if (background.complete) {
         const bgImg = new Konva.Image({
             image: background,
@@ -170,7 +322,6 @@ export function drawFogInitial() {
 }
 
 export function updateFogDraw() {
-    // Draw fog
     if (fogEnabled) {
         fog.onload = function () {
             if (!fogImage) {
@@ -188,7 +339,7 @@ export function updateFogDraw() {
             }
             fogLayer.draw();
         };
-        fog.src = '/api/fog_of_war?' + Date.now(); // Prevent caching
+        fog.src = '/api/fog_of_war?' + Date.now();
     } else {
         fogLayer.destroyChildren();
         fogImage = null;
@@ -197,8 +348,6 @@ export function updateFogDraw() {
 
 export function drawAll() {
     resizeCanvas();
-
-    // Redraw all layers
     drawBackground();
     drawFogInitial();
     drawTokens();
@@ -280,17 +429,19 @@ export function drawToken(token) {
         }
 
         const tokenSize = getTokenSize();
-        const offset = (tokenSize * token.size) / 4;
 
         if (token.rotation % 360 != tokenData.group.rotation()) {
             tokenData.group.rotation(token.rotation);
         }
         let position = toAbsoluteCanvasPosition({ x: token.x, y: token.y });
-        position.x += offset;
-        position.y += offset;
+        position.x;
+        position.y;
         tokenData.group.position(position);
         tokenData.layer.draw();
     } else {
         addTokenToLayer(token, token.hidden ? underFogLayer : overFogLayer);
     }
 }
+
+// Clean up touch events
+document.addEventListener('touchend', handleTouchEnd);

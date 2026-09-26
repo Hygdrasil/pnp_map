@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::path::Path;
 use uuid::Uuid;
 
 use crate::fog::Fog;
@@ -49,48 +50,30 @@ impl UnsyncedMaps {
     fn insert_if_missing(&mut self, map_name: &str) {
         let maps = &mut self.0;
         if !maps.contains_key(map_name) {
-            let tokens = vec![
-                Token {
-                    path: String::from("images/token/arcadia_token.png"),
+            let player_dir = Path::new("static/images/token/players");
+            if !player_dir.exists() {
+                std::fs::create_dir_all(player_dir).expect("Failed to create players directory");
+            }
+            let mut tokens = Vec::new();
+            let mut x = 0.0;
+            for entry in std::fs::read_dir(player_dir)
+                .expect("Failed to read players directory")
+                .flatten()
+            {
+                let path = Path::new("images/token/players").join(entry.file_name());
+                let token = Token {
+                    path: path.to_str().unwrap().to_string(),
                     id: Uuid::new_v4(),
-                    x: 0.0,
+                    x,
                     y: 0.0,
                     dead: false,
                     hidden: false,
                     rotation: 0.0,
                     size: 1.0,
-                },
-                Token {
-                    path: String::from("images/token/elvion_token.png"),
-                    id: Uuid::new_v4(),
-                    x: 0.0,
-                    y: 0.1,
-                    dead: false,
-                    hidden: false,
-                    rotation: 90.0,
-                    size: 1.0,
-                },
-                Token {
-                    path: String::from("images/token/scipio_token.png"),
-                    id: Uuid::new_v4(),
-                    x: 0.1,
-                    y: 0.0,
-                    dead: false,
-                    hidden: false,
-                    rotation: 360.0,
-                    size: 1.0,
-                },
-                Token {
-                    path: String::from("images/token/xylia_token.png"),
-                    id: Uuid::new_v4(),
-                    x: 0.1,
-                    y: 0.1,
-                    dead: false,
-                    hidden: false,
-                    rotation: 270.0,
-                    size: 1.0,
-                },
-            ];
+                };
+                x += 0.1;
+                tokens.push(token);
+            }
             maps.insert(
                 map_name.to_string(),
                 MapState {

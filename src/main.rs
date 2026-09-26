@@ -22,6 +22,7 @@ use uuid::Uuid;
 type ClientBroadcast = broadcast::Sender<String>;
 
 mod db;
+mod embeddings;
 mod fog;
 mod maps;
 mod settings;
@@ -56,12 +57,16 @@ enum ClientUpdate {
 
 #[get("/")]
 async fn index() -> Option<NamedFile> {
-    NamedFile::open(Path::new("static/index.html")).await.ok()
+    NamedFile::open(Path::new("static/page/index.html"))
+        .await
+        .ok()
 }
 
 #[get("/gm")]
 async fn gm() -> Option<NamedFile> {
-    NamedFile::open(Path::new("static/index.html")).await.ok()
+    NamedFile::open(Path::new("static/page/index.html"))
+        .await
+        .ok()
 }
 
 #[rocket::get("/<path..>")]
@@ -175,6 +180,35 @@ fn calculate_image_hash(image_path: &Path) -> Result<String, Status> {
     let img_buffer = img.to_rgba8();
     let hash = hasher.hash_image(&img_buffer);
     Ok(hash.to_base64())
+}
+
+#[rocket::post("/upload_map", data = "<file>")]
+async fn upload_map(mut file: TempFile<'_>) -> Result<(), Status> {
+    let name = match file.name() {
+        Some(name) => name.to_string(),
+        None => {
+            let extension = file
+                .content_type()
+                .ok_or(Status::BadRequest)?
+                .extension()
+                .ok_or(Status::BadRequest)?
+                .to_string();
+            let id = Uuid::new_v4();
+            let name = format!("{}.{}", id, extension);
+            name
+        }
+    };
+    let path = Path::new("static/images/maps").join(&name);
+    if path.exists() {
+        return Err(Status::Conflict);
+    }
+
+    file.copy_to(path.clone())
+        .await
+        .map_err(|_| Status::InternalServerError)?;
+    create_thumbnail_if_needed(&name).await?;
+    create_resize_if_needed(&name).await?;
+    Ok(())
 }
 
 #[rocket::post("/upload_token", data = "<file>")]
@@ -293,6 +327,7 @@ async fn set_token_size(
     let message = serde_json::to_string(&ClientUpdate::TokenSize(*size))
         .expect("Failed to serialize token size update message");
     let _ = client_broadcast.send(message);
+    store_maps_state(maps).await;
     Ok(())
 }
 
@@ -328,6 +363,7 @@ async fn set_grid_state(
     let message = serde_json::to_string(&ClientUpdate::GridState(*state))
         .expect("Failed to serialize grid state update message");
     let _ = client_broadcast.send(message);
+    store_maps_state(maps).await;
     Ok(())
 }
 
@@ -480,6 +516,12 @@ fn get_web_socket<'a>(
 
 async fn map_cleanup() -> Result<(), Status> {
     let maps_path = Path::new("static/images/maps");
+    if !maps_path.exists() {
+        fs::create_dir_all(maps_path)
+            .await
+            .map_err(|_| Status::InternalServerError)?;
+    }
+
     let mut entries = fs::read_dir(maps_path)
         .await
         .expect("Failed to read maps directory");
@@ -498,6 +540,12 @@ async fn map_cleanup() -> Result<(), Status> {
 }
 
 async fn create_thumbnail_if_needed(file_name: &str) -> Result<(), Status> {
+    let path = Path::new("static/images/maps_token");
+    if !path.exists() {
+        fs::create_dir_all(path)
+            .await
+            .map_err(|_| Status::InternalServerError)?;
+    }
     let path = Path::new("static/images/maps_token").join(file_name);
     // if thumbnail already exists, return Ok(())
     if path.exists() {
@@ -517,7 +565,14 @@ async fn create_thumbnail_if_needed(file_name: &str) -> Result<(), Status> {
 }
 
 async fn create_resize_if_needed(file_name: &str) -> Result<(), Status> {
-    let path = Path::new("static/images/maps_resized").join(file_name);
+    let path = Path::new("static/images/maps_resized");
+    if !path.exists() {
+        fs::create_dir_all(path)
+            .await
+            .map_err(|_| Status::InternalServerError)?;
+    }
+
+    let path = path.join(file_name);
     // if thumbnail already exists, return Ok(())
     if path.exists() {
         return Ok(());
@@ -538,6 +593,11 @@ async fn create_resize_if_needed(file_name: &str) -> Result<(), Status> {
 #[get("/map_selection")]
 async fn map_selection() -> Result<Json<Vec<String>>, Status> {
     let path = "static/images/maps";
+    if !Path::new(path).exists() {
+        fs::create_dir_all(path)
+            .await
+            .map_err(|_| Status::InternalServerError)?;
+    }
     let mut map_thumbnails = Vec::new();
     match fs::read_dir(path).await {
         Ok(mut entries) => {
@@ -557,7 +617,7 @@ async fn map_selection() -> Result<Json<Vec<String>>, Status> {
 
 #[get("/favicon.ico")]
 async fn favicon() -> Result<NamedFile, Status> {
-    NamedFile::open("static/favicon.ico")
+    NamedFile::open("static/page/favicon.ico")
         .await
         .map_err(|_| Status::NotFound)
 }
@@ -623,7 +683,8 @@ async fn shutdown_signal(shutdown: rocket::Shutdown, client_broadcast: broadcast
 }
 
 #[rocket::main]
-async fn main() -> Result<(), rocket::Error> {
+async fn main() -> Result<(), Box<rocket::Error>> {
+    embeddings::unpack().await;
     map_cleanup().await.expect("Map cleanup failed");
     let (client_broadcast, _) = broadcast::channel::<String>(32);
     let maps: Maps = Mutex::new(load_maps_state().await);
@@ -652,6 +713,7 @@ async fn main() -> Result<(), rocket::Error> {
                 fog_of_war_enabled,
                 get_web_socket,
                 select_map,
+                upload_map,
                 drawing_update,
                 drawing
             ],

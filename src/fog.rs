@@ -1,5 +1,6 @@
 use image::{GenericImageView, Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 use uuid::Uuid;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -119,7 +120,11 @@ impl Fog {
     ) -> Self {
         let mut width = backup_resolution;
         let mut height = backup_resolution;
-        match image::open(format!("static/images/maps/{}", background_name)) {
+        let base_path = Path::new("static/images/maps");
+        if !base_path.exists() {
+            std::fs::create_dir_all(base_path).expect("Failed to create maps directory");
+        }
+        match image::open(base_path.join(background_name)) {
             Ok(image) => {
                 (width, height) = image.dimensions();
                 width /= background_resolution_reduction;
@@ -132,8 +137,12 @@ impl Fog {
                 );
             }
         };
-        let fog_path = format!("static/images/fog/{}.png", Uuid::new_v4());
-        let fog = Fog::new(&fog_path, width, height);
+        let base_path = Path::new("static/images/fog");
+        if !base_path.exists() {
+            std::fs::create_dir_all(base_path).expect("Failed to create fog directory");
+        }
+        let fog_path = base_path.join(format!("{}.png", Uuid::new_v4()));
+        let fog = Fog::new(fog_path.to_str().unwrap(), width, height);
         fog.fog.save(&fog_path).expect("Failed to save fog image");
         fog
     }
