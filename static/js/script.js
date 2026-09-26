@@ -5,7 +5,7 @@ import {
     drawOverlay,
     drawToken,
     drawTokens,
-} from './js/canvas_helper.js';
+} from './canvas_helper.js';
 
 import {
     updateFog,
@@ -14,23 +14,24 @@ import {
     loadGridState,
     loadTokenSize,
     setGridView
-} from './js/user_elements.js';
+} from './user_elements.js';
 
 import {
     loadBackground,
     loadTokens,
     removeToken,
-    loadFogOfWar
-} from './js/images.js';
+    loadFogOfWar,
+    tokens
+} from './images.js';
 
 import {
     loadDrawing,
     addDraw
-} from './js/draw_helper.js';
+} from './draw_helper.js';
 
 import {
     updateToken,
-} from './js/mouse_handler.js';
+} from './mouse_handler.js';
 
 Promise.resolve(loadTokenSize());
 Promise.resolve(loadGridState());
@@ -46,7 +47,8 @@ async function handleMessage(event) {
         init();
     } else if (update.Token !== undefined) {
         await updateToken(update.Token);
-        drawToken(update.Token);
+        const token = tokens.get(update.Token.id);
+        drawToken(token);
     } else if (update.Removed !== undefined) {
         removeToken(update.Removed);
         await drawTokens();

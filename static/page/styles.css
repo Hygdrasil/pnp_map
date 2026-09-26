@@ -48,9 +48,9 @@ canvas-container {
 }
 
 .navbar {
-    position: absolute;
-    top: 20px;
-    right: 20px;
+    position: fixed;
+    top: 0;
+    right: 0;
     z-index: 1050;
     background-color: rgba(139, 69, 19, 0.0);
     /* Semi-transparent brown */
@@ -63,7 +63,7 @@ canvas-container {
     /* Dark brown border for a defined edge */
     border-radius: 8px;
     /* Rounded corners for a softer look */
-    padding: 15px;
+    padding: 5px;
     /* Add some padding for better spacing */
 }
 

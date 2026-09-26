@@ -8,6 +8,9 @@ import {
     isHoveringToken,
     drawToken,
     drawOverlay,
+    stage,
+    overlayLayer,
+    canvas_container,
 } from './canvas_helper.js';
 
 import {
@@ -162,13 +165,10 @@ async function releaseSelectedToken() {
 }
 
 function getMousePos(e) {
-    const rect = canvas.getBoundingClientRect();
-    const mousePosition = {
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top
-    };
-    return toRelativeCanvasPosition(mousePosition);
+    const pointerPos = overlayLayer.getRelativePointerPosition();
+    return toRelativeCanvasPosition(pointerPos);
 }
+
 
 canvas.addEventListener('mousedown', (e) => {
     const mousePos = getMousePos(e);
@@ -220,7 +220,13 @@ canvas.addEventListener('dragover', (event) => {
 
 canvas.addEventListener('drop', async (event) => {
     event.preventDefault();
-    const mousePos = getMousePos(event);
+    const rect = canvas.getBoundingClientRect();
+    let position = {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top
+    };
+    const mousePos = toRelativeCanvasPosition(position);
+    console.log('Drop event detected at position:', mousePos);
     const files = event.dataTransfer.files;
 
     for (let i = 0; i < files.length; i++) {
@@ -285,6 +291,8 @@ export async function updateToken(token) {
             existingToken.y = token.y;
             existingToken.dead = token.dead;
             existingToken.hidden = token.hidden;
+            existingToken.rotation = token.rotation;
+            existingToken.size = token.size;
         }
     } else {
         await addToken(token);

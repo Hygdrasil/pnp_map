@@ -32,3 +32,37 @@ fetch("map_selection")
     .catch(error => {
         console.error("There was a problem with the fetch operation:", error);
     });
+
+document.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+});
+
+document.addEventListener('drop', async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const files = event.dataTransfer?.files;
+    if (!files || files.length === 0) {
+        return;
+    }
+
+    for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const response = await fetch('/api/upload_map', {
+            method: 'POST',
+            body: file
+        });
+
+        if (response.ok) {
+            // Handle successful map upload
+            console.log('Map uploaded successfully:', file.name);
+            // reload page to show the new map in the gallery
+            window.location.reload();
+
+        }
+        else {
+            console.error('Error uploading map:', response.statusText);
+        }
+    }
+});

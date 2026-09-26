@@ -8,10 +8,11 @@
 - ✔ drawing styling
 - ✔ gracefull shutdown
 - verry minor issues with token selection (selection space is sligtly to big)
-- ✔move draw inicator along even in drawing
-- ✔upload of gelatius cube results in error 
-- upload of tokens needs reload
-- token size by upload to small
+- ✔ move draw inicator along even in drawing
+- ✔ upload of gelatius cube results in error 
+- ✔ upload of tokens needs reload
+- token size by upload to small (still an issue?)
+- zoom adds boarder left and right of canvas
 
 ## features
 1. ✔ storing state
@@ -20,7 +21,7 @@
 1. ✔ mark npcs as dead
 1. ✔ hide npcs behind fog 
 1. display map name on selection
-1. upload of maps
+1. ✔ upload of maps
 1. ✔ hide map select for pcs
 1. ✔ clear tokens from map
 1. display move distance
@@ -31,7 +32,9 @@
 1. not connected indication
 1. snap to grid
 1. ✔ dashed circle to indicate draw size
-1. auto add player chars
+1. ✔auto add player chars
+1. ✔ zoom in
+1. initiative tracker
 
 ## architecture
 - ✔loading only one mapstate
