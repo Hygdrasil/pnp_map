@@ -60,6 +60,15 @@ export let brushLayer;
 export let stage;
 
 function setupKonva() {
+    // If stage already exists, just resize it
+    if (stage) {
+        stage.width(canvas_container.width);
+        stage.height(canvas_container.height);
+        stage.batchDraw();
+        return;
+    }
+
+    // Only create a new stage if one doesn't exist
     stage = new Konva.Stage({
         container: 'canvas-container',
         width: canvas_container.width,
