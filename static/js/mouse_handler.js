@@ -29,6 +29,7 @@ import {
 
 import {
     fogEnabled,
+    gm_mode,
 } from './user_elements.js';
 
 const canvas = document.getElementById('canvas-container');
@@ -68,7 +69,9 @@ window.updateMouseAction = updateMouseAction;
 function selectTokenAtPosition(position) {
     currentToken = [...tokens.values()].reverse().find(token => isHoveringToken(token, position));
     if (currentToken) {
-        currentToken.isDragging = true;
+        if (!currentToken.hidden || gm_mode) {
+            currentToken.isDragging = true;
+        }
     }
     else {
         console.log('No token selected for moving.', position, tokens);
@@ -257,12 +260,9 @@ canvas.addEventListener('drop', async (event) => {
 });
 
 function getTouchPos(e) {
-    return toRelativeCanvasPosition({
-        x: e.touches[0].clientX - canvas.getBoundingClientRect().left,
-        y: e.touches[0].clientY - canvas.getBoundingClientRect().top
-    });
+    const pointerPos = overlayLayer.getRelativePointerPosition();
+    return toRelativeCanvasPosition(pointerPos);
 }
-
 
 async function updateFogOfWar(area) {
     if (!fogEnabled || !defogStartPosition || !(mouseAction === 'defog')) {

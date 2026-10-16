@@ -116,4 +116,7 @@ async function init() {
 Promise.resolve(init());
 connectWebSocket();
 
-
+window.addEventListener('resize', () => {
+    console.log("Window resized, redrawing canvas...");
+    drawAll();
+});

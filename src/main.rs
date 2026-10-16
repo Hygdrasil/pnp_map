@@ -260,7 +260,7 @@ async fn upload_token(mut file: TempFile<'_>) -> Result<Json<Token>, Status> {
         x: 0.0,
         y: 0.0,
         dead: false,
-        hidden: false,
+        hidden: true,
         rotation: 0.0,
         size: 1.0,
     };
