@@ -13,6 +13,7 @@
 - ✔ upload of tokens needs reload
 - ✔ token size by upload to small (still an issue?)
 - ✔ zoom adds boarder left and right of canvas
+- remove draw circle after drawing
 
 ## features
 1. ✔ storing state

@@ -49,11 +49,29 @@ enum ClientUpdate {
     Fog(bool),          // true = enabled, false = disabled
     Background(String), // Path to background image
     Token(Token),       // Updated token positions
+    TokenMove(TokenMovePreview), // In-progress token movement, not persisted
     Removed(String),    // Token ID of removed token
     TokenSize(u32),     // Updated token size
     GridState(bool),    // true = grid active, false = grid inactive
     Draw(Draw),         // New drawing data
     Shutdown,           // Signal to stop the client (e.g., on server shutdown)
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct TokenMovePreview {
+    mover_id: String,
+    token_id: String,
+    x: f32,
+    y: f32,
+    path: Vec<TokenMoveCell>,
+    sequence: u64,
+    active: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct TokenMoveCell {
+    column: i32,
+    row: i32,
 }
 
 #[get("/")]
@@ -132,6 +150,36 @@ async fn update_token_positions(
         .expect("Failed to serialize token update message");
     let _ = client_broadcast.send(message);
     store_maps_state(maps).await;
+    Ok(())
+}
+
+#[rocket::post("/token_move_preview", format = "json", data = "<preview>")]
+async fn token_move_preview(
+    preview: Json<TokenMovePreview>,
+    active_map: &State<ActiveMap>,
+    maps: &State<Maps>,
+    client_broadcast: &State<ClientBroadcast>,
+) -> Result<(), Status> {
+    if preview.active {
+        let active_map = active_map.lock().await;
+        let token_exists = maps
+            .lock()
+            .await
+            .access(&active_map, |map_state| {
+                map_state
+                    .tokens
+                    .iter()
+                    .any(|token| token.id.to_string() == preview.token_id)
+            })
+            .await;
+        if !token_exists {
+            return Err(Status::NotFound);
+        }
+    }
+
+    let message = serde_json::to_string(&ClientUpdate::TokenMove(preview.into_inner()))
+        .expect("Failed to serialize token movement preview");
+    let _ = client_broadcast.send(message);
     Ok(())
 }
 
@@ -718,6 +766,7 @@ async fn main() -> Result<(), Box<rocket::Error>> {
             routes![
                 get_tokens,
                 update_token_positions,
+                token_move_preview,
                 modify_token,
                 upload_token,
                 token_register,

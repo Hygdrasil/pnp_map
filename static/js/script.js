@@ -5,6 +5,7 @@ import {
     drawOverlay,
     drawToken,
     drawTokens,
+    drawTokenMoves,
 } from './canvas_helper.js';
 
 import {
@@ -33,6 +34,11 @@ import {
     updateToken,
 } from './mouse_handler.js';
 
+import {
+    applyTokenMoveUpdate,
+    pruneExpiredTokenMoves,
+} from './token_moves.js';
+
 Promise.resolve(loadTokenSize());
 Promise.resolve(loadGridState());
 
@@ -43,8 +49,8 @@ function setConnected(connected) {
 }
 
 async function handleMessage(event) {
-    console.log("Message from server ", event.data);
     const update = JSON.parse(event.data);
+    if (update.TokenMove === undefined) console.log("Message from server ", event.data);
     if (update.Fog !== undefined) {
         await updateFog(update.Fog);
         await updateFogDraw();
@@ -55,6 +61,9 @@ async function handleMessage(event) {
         await updateToken(update.Token);
         const token = tokens.get(update.Token.id);
         drawToken(token);
+        drawTokenMoves();
+    } else if (update.TokenMove !== undefined) {
+        if (applyTokenMoveUpdate(update.TokenMove)) drawTokenMoves();
     } else if (update.Removed !== undefined) {
         removeToken(update.Removed);
         await drawTokens();
@@ -127,6 +136,10 @@ async function init() {
 };
 Promise.resolve(init());
 connectWebSocket();
+
+window.setInterval(() => {
+    if (pruneExpiredTokenMoves()) drawTokenMoves();
+}, 500);
 
 window.addEventListener('resize', () => {
     console.log("Window resized, redrawing canvas...");
