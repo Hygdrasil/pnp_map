@@ -25,16 +25,17 @@
 1. ✔ upload of maps
 1. ✔ hide map select for pcs
 1. ✔ clear tokens from map
-1. display move distance
+1. ✔ display move distance
 1. ✔drawing
 1. ✔token size 
 1. ✔token rotation
 1. upload on touchdevices
-1. not connected indication
+1. ✔ not connected indication
 1. snap to grid
 1. ✔ dashed circle to indicate draw size
 1. ✔auto add player chars
 1. ✔ zoom in
+1. show move for all users
 1. initiative tracker
 
 ## architecture

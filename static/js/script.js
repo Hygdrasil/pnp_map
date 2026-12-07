@@ -36,6 +36,12 @@ import {
 Promise.resolve(loadTokenSize());
 Promise.resolve(loadGridState());
 
+const connectionStatus = document.getElementById('connection-status');
+
+function setConnected(connected) {
+    connectionStatus.hidden = connected;
+}
+
 async function handleMessage(event) {
     console.log("Message from server ", event.data);
     const update = JSON.parse(event.data);
@@ -78,6 +84,7 @@ const connectWebSocket = () => {
 
     socket.onopen = function () {
         console.log("Connected to the WebSocket server.");
+        setConnected(true);
         socket.send("Hello, server!");
     };
 
@@ -87,7 +94,12 @@ const connectWebSocket = () => {
 
     socket.onclose = function () {
         console.log("Disconnected from WebSocket server.");
-        connectWebSocket(); // Reconnect on close
+        setConnected(false);
+        window.setTimeout(connectWebSocket, 1000);
+    };
+
+    socket.onerror = function () {
+        setConnected(false);
     };
 };
 
