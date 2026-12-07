@@ -17,11 +17,13 @@ import {
     canvas_container,
     currentZoom,
     panStageBy,
+    drawTokenMoves,
 } from './canvas_helper.js';
 
 import {
     tokens,
     postToken,
+    postTokenMovePreview,
     addToken,
     handleTokenModification,
     tokenMouseUp
@@ -38,9 +40,59 @@ import {
     gm_mode,
 } from './user_elements.js';
 
+import {
+    createLocalTokenMove,
+} from './token_moves.js';
+
 const canvas = document.getElementById('canvas-container');
 let isPanningMap = false;
 let lastPanPoint = null;
+let currentTokenMovePosition = null;
+let tokenMovePreviewStarted = false;
+let tokenMoveHeartbeat = null;
+
+function sendLocalTokenMovePreview(
+    active = true,
+    token = currentToken,
+    position = currentTokenMovePosition,
+    path = tokenMovePath
+) {
+    if (!token || !position) return;
+    const preview = createLocalTokenMove(
+        token.id,
+        position,
+        path,
+        active
+    );
+    postTokenMovePreview(preview);
+    tokenMovePreviewStarted = active;
+    drawTokenMoves();
+}
+
+function stopTokenMoveHeartbeat() {
+    if (tokenMoveHeartbeat !== null) {
+        window.clearInterval(tokenMoveHeartbeat);
+        tokenMoveHeartbeat = null;
+    }
+}
+
+function startTokenMoveHeartbeat() {
+    if (tokenMoveHeartbeat !== null) return;
+    tokenMoveHeartbeat = window.setInterval(() => {
+        if (currentToken && tokenMovePreviewStarted) sendLocalTokenMovePreview();
+    }, 500);
+}
+
+function cancelCurrentTokenMove() {
+    stopTokenMoveHeartbeat();
+    if (currentToken) currentToken.isDragging = false;
+    if (tokenMovePreviewStarted) sendLocalTokenMovePreview(false);
+    currentToken = null;
+    currentTokenMovePosition = null;
+    tokenMovePath = [];
+    tokenPointerSamples = [];
+    drawTokenMoves();
+}
 
 document.addEventListener('DOMContentLoaded', () => {
     // Set "drag" as the default selected mouse action
@@ -54,9 +106,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function updateMouseAction(selectedValue) {
-    currentToken = null;
-    tokenMovePath = [];
-    tokenPointerSamples = [];
+    cancelCurrentTokenMove();
     stopMapPan();
     mouseAction = selectedValue;
     drawOverlay();
@@ -84,6 +134,8 @@ function selectTokenAtPosition(position) {
         if (!currentToken.hidden || gm_mode) {
             currentToken.isDragging = true;
             tokenMovePath = [getGridCellAtPosition({ x: currentToken.x, y: currentToken.y })];
+            currentTokenMovePosition = { x: currentToken.x, y: currentToken.y };
+            tokenMovePreviewStarted = false;
             tokenPointerSamples = [{
                 position: getGridCoordinatesAtPosition(position),
                 time: performance.now(),
@@ -92,6 +144,7 @@ function selectTokenAtPosition(position) {
         }
     }
     currentToken = null;
+    currentTokenMovePosition = null;
     tokenMovePath = [];
     tokenPointerSamples = [];
     return null;
@@ -276,13 +329,11 @@ async function onTouchEnd(position) {
 }
 function moveSelectedToken(mousePosition) {
     if (currentToken && currentToken.isDragging) {
-        const newPosition = mousePosition;
-        currentToken.x = newPosition.x;
-        currentToken.y = newPosition.y;
-        recordTokenPointerPosition(newPosition);
-        appendTokenMovePathTo(getGridCellAtPosition(newPosition));
-        drawToken(currentToken);
-        drawOverlay();
+        currentTokenMovePosition = { x: mousePosition.x, y: mousePosition.y };
+        recordTokenPointerPosition(mousePosition);
+        appendTokenMovePathTo(getGridCellAtPosition(mousePosition));
+        sendLocalTokenMovePreview();
+        startTokenMoveHeartbeat();
         return true;
     }
     return false;
@@ -290,12 +341,31 @@ function moveSelectedToken(mousePosition) {
 
 async function releaseSelectedToken() {
     if (currentToken) {
-        currentToken.isDragging = false;
-        await postToken(currentToken);
+        const token = currentToken;
+        token.isDragging = false;
+        stopTokenMoveHeartbeat();
+        const finalPosition = currentTokenMovePosition;
+        const finalPath = tokenMovePath;
+        if (currentTokenMovePosition) {
+            token.x = currentTokenMovePosition.x;
+            token.y = currentTokenMovePosition.y;
+            drawToken(token);
+        }
+        const finalPreview = tokenMovePreviewStarted
+            ? createLocalTokenMove(token.id, finalPosition, finalPath, false)
+            : null;
+        tokenMovePreviewStarted = false;
         currentToken = null;
-        tokenMovePath = [];
-        tokenPointerSamples = [];
-        drawOverlay();
+        if (finalPreview) drawTokenMoves();
+        try {
+            await postToken(token);
+        } finally {
+            if (finalPreview) postTokenMovePreview(finalPreview);
+            currentTokenMovePosition = null;
+            tokenMovePath = [];
+            tokenPointerSamples = [];
+            drawTokenMoves();
+        }
         return true;
     }
 
@@ -338,13 +408,18 @@ canvas.addEventListener('mouseup', async (e) => {
 });
 
 window.addEventListener('mousemove', (e) => moveMapPan(e.clientX, e.clientY));
-window.addEventListener('mouseup', stopMapPan);
-window.addEventListener('blur', stopMapPan);
+window.addEventListener('mouseup', () => {
+    stopMapPan();
+    if (mouseAction === 'drag' && currentToken) releaseSelectedToken();
+});
+window.addEventListener('blur', () => {
+    stopMapPan();
+    cancelCurrentTokenMove();
+});
 
 canvas.addEventListener('touchstart', (e) => {
     if (e.touches.length > 1) {
-        if (currentToken) currentToken.isDragging = false;
-        currentToken = null;
+        cancelCurrentTokenMove();
         stopMapPan();
         return;
     }
@@ -393,6 +468,8 @@ canvas.addEventListener('touchend', async (e) => {
         e.preventDefault();
     }
 });
+
+canvas.addEventListener('touchcancel', () => cancelCurrentTokenMove());
 
 canvas.addEventListener('dragover', (event) => {
     event.preventDefault(); // Prevent default behavior to allow drop
@@ -463,14 +540,12 @@ async function updateFogOfWar(area) {
 export async function updateToken(token) {
     let existingToken = tokens.get(token.id);
     if (existingToken) {
-        if (currentToken !== existingToken || mouseAction !== 'drag') {
-            existingToken.x = token.x;
-            existingToken.y = token.y;
-            existingToken.dead = token.dead;
-            existingToken.hidden = token.hidden;
-            existingToken.rotation = token.rotation;
-            existingToken.size = token.size;
-        }
+        existingToken.x = token.x;
+        existingToken.y = token.y;
+        existingToken.dead = token.dead;
+        existingToken.hidden = token.hidden;
+        existingToken.rotation = token.rotation;
+        existingToken.size = token.size;
     } else {
         await addToken(token);
     }

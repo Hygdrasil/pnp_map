@@ -6,6 +6,57 @@ export const tokens = new Map();
 export const background = new Image();
 export let fog = new Image();
 
+let pendingTokenMovePreview = null;
+let tokenMovePreviewTimer = null;
+let tokenMovePreviewInFlight = false;
+let lastTokenMovePreviewSentAt = 0;
+
+function scheduleTokenMovePreview(delayMs) {
+    if (tokenMovePreviewTimer !== null) return;
+    tokenMovePreviewTimer = window.setTimeout(() => {
+        tokenMovePreviewTimer = null;
+        if (tokenMovePreviewInFlight || !pendingTokenMovePreview) return;
+
+        const forceFlush = !pendingTokenMovePreview.active;
+        const delay = Math.max(0, 80 - (Date.now() - lastTokenMovePreviewSentAt));
+        if (!forceFlush && delay > 0) {
+            scheduleTokenMovePreview(delay);
+            return;
+        }
+
+        const preview = pendingTokenMovePreview;
+        pendingTokenMovePreview = null;
+        tokenMovePreviewInFlight = true;
+        lastTokenMovePreviewSentAt = Date.now();
+        fetch('/api/token_move_preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(preview),
+        }).then(response => {
+            if (!response.ok) {
+                console.error('Failed to send token movement preview:', response.statusText);
+            }
+        }).catch(error => {
+            console.error('Failed to send token movement preview:', error);
+        }).finally(() => {
+            tokenMovePreviewInFlight = false;
+            if (pendingTokenMovePreview) scheduleTokenMovePreview(0);
+        });
+    }, delayMs);
+}
+
+export function postTokenMovePreview(preview) {
+    pendingTokenMovePreview = preview;
+    if (!preview.active && tokenMovePreviewTimer !== null) {
+        window.clearTimeout(tokenMovePreviewTimer);
+        tokenMovePreviewTimer = null;
+    }
+    const delay = preview.active
+        ? Math.max(0, 80 - (Date.now() - lastTokenMovePreviewSentAt))
+        : 0;
+    scheduleTokenMovePreview(delay);
+}
+
 export async function loadTokens() {
     tokens.clear();
     const response = await fetch('/api/tokens');

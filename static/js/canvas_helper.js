@@ -12,9 +12,12 @@ import {
 } from './images.js';
 
 import {
+    activeTokenMoves,
+} from './token_moves.js';
+
+import {
     defogStartPosition,
     lastMovePosition,
-    tokenMovePath,
     mouseAction,
 } from './mouse_handler.js';
 
@@ -68,7 +71,7 @@ export function resizeCanvas() {
     }
 }
 
-let backgroundLayer, fogLayer, underFogLayer, overFogLayer;
+let backgroundLayer, fogLayer, underFogLayer, overFogLayer, movementLayer;
 export let overlayLayer;
 export let brushLayer;
 export let stage;
@@ -97,12 +100,14 @@ function setupKonva() {
     fogLayer = new Konva.Layer();
     brushLayer = new Konva.Layer();
     overFogLayer = new Konva.Layer();
+    movementLayer = new Konva.Layer();
     overlayLayer = new Konva.Layer();
     stage.add(backgroundLayer);
     stage.add(underFogLayer);
     stage.add(fogLayer);
     stage.add(brushLayer);
     stage.add(overFogLayer);
+    stage.add(movementLayer);
     stage.add(overlayLayer);
 
     setupZoomControls();
@@ -365,55 +370,110 @@ export function drawOverlay() {
         overlayLayer.add(rect);
     }
 
-    if (mouseAction === 'drag' && tokenMovePath.length > 1) {
-        const centers = tokenMovePath.map(getGridCellCenter);
-        const points = centers.flatMap(center => [center.x, center.y]);
-        const connectedSquares = tokenMovePath.length - 1;
-        const distanceText = `${connectedSquares * 5} ft`;
-        const line = new Konva.Line({
-            points,
-            stroke: '#ffffff',
-            strokeWidth: 2,
-            dash: [2, 5],
-            lineCap: 'round',
-            shadowColor: '#111111',
-            shadowBlur: 3,
-            shadowOpacity: 0.9,
-            listening: false,
-        });
-        overlayLayer.add(line);
-
-        const middleIndex = (centers.length - 1) / 2;
-        const lowerIndex = Math.floor(middleIndex);
-        const upperIndex = Math.ceil(middleIndex);
-        const labelPosition = {
-            x: (centers[lowerIndex].x + centers[upperIndex].x) / 2,
-            y: (centers[lowerIndex].y + centers[upperIndex].y) / 2,
-        };
-        const label = new Konva.Text({
-            text: distanceText,
-            fontFamily: 'Arial, sans-serif',
-            fontSize: 14,
-            fontStyle: 'bold',
-            fill: '#ffffff',
-            padding: 4,
-            listening: false,
-        });
-        const labelX = labelPosition.x - label.width() / 2;
-        const labelY = labelPosition.y - label.height() - 6;
-        overlayLayer.add(new Konva.Rect({
-            x: labelX,
-            y: labelY,
-            width: label.width(),
-            height: label.height(),
-            fill: 'rgba(0, 0, 0, 0.8)',
-            cornerRadius: 4,
-            listening: false,
-        }));
-        label.position({ x: labelX, y: labelY });
-        overlayLayer.add(label);
-    }
     overlayLayer.draw();
+}
+
+const movementColors = [
+    '#ffd54a', '#58d68d', '#5dade2', '#f1948a', '#af7ac5', '#48c9b0',
+    '#ff8a65', '#7986cb', '#dce775', '#4db6ac', '#f06292', '#aed581',
+];
+
+function colorForMover(moverId) {
+    let hash = 0;
+    for (const character of moverId) {
+        hash = (hash * 31 + character.charCodeAt(0)) | 0;
+    }
+    return movementColors[Math.abs(hash) % movementColors.length];
+}
+
+export function drawTokenMoves() {
+    if (!movementLayer) return;
+    movementLayer.destroyChildren();
+
+    for (const [moverId, move] of activeTokenMoves) {
+        const token = tokens.get(move.token_id);
+        if (!token || !token.img.complete || (token.hidden && !gm_mode)) continue;
+
+        const color = colorForMover(moverId);
+        const centers = (move.path || []).map(getGridCellCenter);
+        if (centers.length > 1) {
+            movementLayer.add(new Konva.Line({
+                points: centers.flatMap(center => [center.x, center.y]),
+                stroke: color,
+                strokeWidth: 2,
+                dash: [2, 5],
+                lineCap: 'round',
+                shadowColor: '#111111',
+                shadowBlur: 3,
+                shadowOpacity: 0.9,
+                listening: false,
+            }));
+
+            const middleIndex = (centers.length - 1) / 2;
+            const lowerIndex = Math.floor(middleIndex);
+            const upperIndex = Math.ceil(middleIndex);
+            const labelPosition = {
+                x: (centers[lowerIndex].x + centers[upperIndex].x) / 2,
+                y: (centers[lowerIndex].y + centers[upperIndex].y) / 2,
+            };
+            const label = new Konva.Text({
+                text: `${(centers.length - 1) * 5} ft`,
+                fontFamily: 'Arial, sans-serif',
+                fontSize: 14,
+                fontStyle: 'bold',
+                fill: '#ffffff',
+                padding: 4,
+                listening: false,
+            });
+            const labelX = labelPosition.x - label.width() / 2;
+            const labelY = labelPosition.y - label.height() - 6;
+            movementLayer.add(new Konva.Rect({
+                x: labelX,
+                y: labelY,
+                width: label.width(),
+                height: label.height(),
+                fill: 'rgba(0, 0, 0, 0.82)',
+                stroke: color,
+                strokeWidth: 1,
+                cornerRadius: 4,
+                opacity: 0.9,
+                listening: false,
+            }));
+            label.position({ x: labelX, y: labelY });
+            movementLayer.add(label);
+        }
+
+        const position = toAbsoluteCanvasPosition({ x: move.x, y: move.y });
+        const size = getTokenSize() * token.size;
+        const ghost = new Konva.Group({
+            x: position.x,
+            y: position.y,
+            rotation: token.rotation,
+            opacity: 0.48,
+            listening: false,
+        });
+        ghost.add(new Konva.Image({
+            image: token.img,
+            x: -size / 2,
+            y: -size / 2,
+            width: size,
+            height: size,
+        }));
+        if (token.dead) {
+            ghost.add(new Konva.Line({
+                points: [-size / 2, -size / 2, size / 2, size / 2],
+                stroke: '#8B4513',
+                strokeWidth: size / 10,
+            }));
+            ghost.add(new Konva.Line({
+                points: [size / 2, -size / 2, -size / 2, size / 2],
+                stroke: '#8B4513',
+                strokeWidth: size / 10,
+            }));
+        }
+        movementLayer.add(ghost);
+    }
+    movementLayer.draw();
 }
 
 export async function drawBackground() {
@@ -448,6 +508,7 @@ export async function drawTokens() {
             addTokenToLayer(token, overFogLayer);
         }
     }
+    drawTokenMoves();
 }
 
 let fogImage;
