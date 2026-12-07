@@ -14,6 +14,7 @@ import {
 import {
     defogStartPosition,
     lastMovePosition,
+    tokenMovePath,
     mouseAction,
 } from './mouse_handler.js';
 
@@ -308,6 +309,31 @@ export function toAbsoluteCanvasPosition(relativePosition) {
     };
 }
 
+export function getGridCellAtPosition(relativePosition) {
+    const gridPosition = getGridCoordinatesAtPosition(relativePosition);
+    return {
+        column: Math.floor(gridPosition.column),
+        row: Math.floor(gridPosition.row),
+    };
+}
+
+export function getGridCoordinatesAtPosition(relativePosition) {
+    const position = toAbsoluteCanvasPosition(relativePosition);
+    const gridSize = getTokenSize();
+    return {
+        column: (position.x - mapBounds.x) / gridSize,
+        row: (position.y - mapBounds.y) / gridSize,
+    };
+}
+
+function getGridCellCenter(cell) {
+    const gridSize = getTokenSize();
+    return {
+        x: mapBounds.x + (cell.column + 0.5) * gridSize,
+        y: mapBounds.y + (cell.row + 0.5) * gridSize,
+    };
+}
+
 export function isHoveringToken(token, mousePos) {
     if (mousePos.x < 0 || mousePos.x > 1 || mousePos.y < 0 || mousePos.y > 1) return false;
     const tokenSize = getTokenSize() * token.size / 2;
@@ -322,6 +348,7 @@ export function isHoveringToken(token, mousePos) {
 }
 
 export function drawOverlay() {
+    if (!overlayLayer) return;
     overlayLayer.destroyChildren();
     if ((mouseAction === 'defog') && defogStartPosition && lastMovePosition) {
         const absoluteDefogStartPosition = toAbsoluteCanvasPosition(defogStartPosition);
@@ -337,6 +364,56 @@ export function drawOverlay() {
         });
         overlayLayer.add(rect);
     }
+
+    if (mouseAction === 'drag' && tokenMovePath.length > 1) {
+        const centers = tokenMovePath.map(getGridCellCenter);
+        const points = centers.flatMap(center => [center.x, center.y]);
+        const connectedSquares = tokenMovePath.length - 1;
+        const distanceText = `${connectedSquares * 5} ft`;
+        const line = new Konva.Line({
+            points,
+            stroke: '#ffffff',
+            strokeWidth: 2,
+            dash: [2, 5],
+            lineCap: 'round',
+            shadowColor: '#111111',
+            shadowBlur: 3,
+            shadowOpacity: 0.9,
+            listening: false,
+        });
+        overlayLayer.add(line);
+
+        const middleIndex = (centers.length - 1) / 2;
+        const lowerIndex = Math.floor(middleIndex);
+        const upperIndex = Math.ceil(middleIndex);
+        const labelPosition = {
+            x: (centers[lowerIndex].x + centers[upperIndex].x) / 2,
+            y: (centers[lowerIndex].y + centers[upperIndex].y) / 2,
+        };
+        const label = new Konva.Text({
+            text: distanceText,
+            fontFamily: 'Arial, sans-serif',
+            fontSize: 14,
+            fontStyle: 'bold',
+            fill: '#ffffff',
+            padding: 4,
+            listening: false,
+        });
+        const labelX = labelPosition.x - label.width() / 2;
+        const labelY = labelPosition.y - label.height() - 6;
+        overlayLayer.add(new Konva.Rect({
+            x: labelX,
+            y: labelY,
+            width: label.width(),
+            height: label.height(),
+            fill: 'rgba(0, 0, 0, 0.8)',
+            cornerRadius: 4,
+            listening: false,
+        }));
+        label.position({ x: labelX, y: labelY });
+        overlayLayer.add(label);
+    }
+    overlayLayer.draw();
 }
 
 export async function drawBackground() {

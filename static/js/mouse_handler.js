@@ -1,10 +1,14 @@
 let currentToken = null;
+let tokenPointerSamples = [];
 export let defogStartPosition = null;
 export let lastMovePosition = null;
+export let tokenMovePath = [];
 export let mouseAction = 'drag';
 
 import {
     toRelativeCanvasPosition,
+    getGridCellAtPosition,
+    getGridCoordinatesAtPosition,
     isHoveringToken,
     drawToken,
     drawOverlay,
@@ -51,8 +55,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function updateMouseAction(selectedValue) {
     currentToken = null;
+    tokenMovePath = [];
+    tokenPointerSamples = [];
     stopMapPan();
     mouseAction = selectedValue;
+    drawOverlay();
     const drawOptions = document.getElementById('draw-options');
     if (drawOptions) {
         if (selectedValue === 'draw') {
@@ -76,11 +83,108 @@ function selectTokenAtPosition(position) {
     if (currentToken) {
         if (!currentToken.hidden || gm_mode) {
             currentToken.isDragging = true;
+            tokenMovePath = [getGridCellAtPosition({ x: currentToken.x, y: currentToken.y })];
+            tokenPointerSamples = [{
+                position: getGridCoordinatesAtPosition(position),
+                time: performance.now(),
+            }];
             return currentToken;
         }
     }
     currentToken = null;
+    tokenMovePath = [];
+    tokenPointerSamples = [];
     return null;
+}
+
+function recordTokenPointerPosition(position) {
+    const now = performance.now();
+    tokenPointerSamples = tokenPointerSamples.filter(sample => now - sample.time <= 120);
+    tokenPointerSamples.push({ position: getGridCoordinatesAtPosition(position), time: now });
+}
+
+function isRecentDiagonalMotion(columnDirection, rowDirection) {
+    if (tokenPointerSamples.length < 2) return false;
+    const first = tokenPointerSamples[0].position;
+    const last = tokenPointerSamples[tokenPointerSamples.length - 1].position;
+    const columnDelta = last.column - first.column;
+    const rowDelta = last.row - first.row;
+    const columnDistance = Math.abs(columnDelta);
+    const rowDistance = Math.abs(rowDelta);
+
+    return columnDelta * columnDirection > 0
+        && rowDelta * rowDirection > 0
+        && columnDistance > 0
+        && rowDistance > 0
+        && columnDistance / rowDistance >= 0.5
+        && columnDistance / rowDistance <= 2;
+}
+
+function appendTokenMovePathTo(nextCell) {
+    const lastCell = tokenMovePath[tokenMovePath.length - 1];
+    if (!lastCell) {
+        tokenMovePath = [nextCell];
+        return;
+    }
+
+    // If a diagonal gesture crosses one grid boundary a little before the other,
+    // replace that first cardinal step with a diagonal step once both are clear.
+    if (tokenMovePath.length > 1) {
+        const previousCell = tokenMovePath[tokenMovePath.length - 2];
+        const previousColumnStep = lastCell.column - previousCell.column;
+        const previousRowStep = lastCell.row - previousCell.row;
+        const nextColumnStep = nextCell.column - previousCell.column;
+        const nextRowStep = nextCell.row - previousCell.row;
+        const previousStepIsCardinal = Math.abs(previousColumnStep) + Math.abs(previousRowStep) === 1;
+        const nextCellIsDiagonal = Math.abs(nextColumnStep) === 1 && Math.abs(nextRowStep) === 1;
+        const continuesPreviousDirection = (previousColumnStep === 0
+            || Math.sign(previousColumnStep) === Math.sign(nextColumnStep))
+            && (previousRowStep === 0 || Math.sign(previousRowStep) === Math.sign(nextRowStep));
+
+        if (previousStepIsCardinal
+            && nextCellIsDiagonal
+            && continuesPreviousDirection
+            && isRecentDiagonalMotion(nextColumnStep, nextRowStep)) {
+            tokenMovePath[tokenMovePath.length - 1] = nextCell;
+            return;
+        }
+    }
+
+    let column = lastCell.column;
+    let row = lastCell.row;
+    const targetColumn = nextCell.column;
+    const targetRow = nextCell.row;
+    const columnDelta = Math.abs(targetColumn - column);
+    const columnStep = column < targetColumn ? 1 : -1;
+    const rowDelta = -Math.abs(targetRow - row);
+    const rowStep = row < targetRow ? 1 : -1;
+    let error = columnDelta + rowDelta;
+
+    while (column !== targetColumn || row !== targetRow) {
+        const doubledError = 2 * error;
+        if (doubledError >= rowDelta) {
+            error += rowDelta;
+            column += columnStep;
+        }
+        if (doubledError <= columnDelta) {
+            error += columnDelta;
+            row += rowStep;
+        }
+
+        const cell = { column, row };
+        let existingCellIndex = -1;
+        for (let index = tokenMovePath.length - 1; index >= 0; index--) {
+            if (tokenMovePath[index].column === column && tokenMovePath[index].row === row) {
+                existingCellIndex = index;
+                break;
+            }
+        }
+        if (existingCellIndex >= 0) {
+            tokenMovePath = tokenMovePath.slice(0, existingCellIndex + 1);
+        } else {
+            tokenMovePath.push(cell);
+        }
+    }
 }
 
 function startMapPan(clientX, clientY) {
@@ -175,7 +279,10 @@ function moveSelectedToken(mousePosition) {
         const newPosition = mousePosition;
         currentToken.x = newPosition.x;
         currentToken.y = newPosition.y;
+        recordTokenPointerPosition(newPosition);
+        appendTokenMovePathTo(getGridCellAtPosition(newPosition));
         drawToken(currentToken);
+        drawOverlay();
         return true;
     }
     return false;
@@ -186,6 +293,9 @@ async function releaseSelectedToken() {
         currentToken.isDragging = false;
         await postToken(currentToken);
         currentToken = null;
+        tokenMovePath = [];
+        tokenPointerSamples = [];
+        drawOverlay();
         return true;
     }
 
