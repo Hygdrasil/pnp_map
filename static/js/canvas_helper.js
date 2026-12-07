@@ -315,9 +315,9 @@ export function isHoveringToken(token, mousePos) {
     const { x: tokenX, y: tokenY } = toAbsoluteCanvasPosition({ x: token.x, y: token.y });
     return (
         mousePos.x > tokenX - tokenSize &&
-        mousePos.x < tokenX + tokenSize * 2 &&
+        mousePos.x < tokenX + tokenSize &&
         mousePos.y > tokenY - tokenSize &&
-        mousePos.y < tokenY + tokenSize * 2
+        mousePos.y < tokenY + tokenSize
     );
 }
 

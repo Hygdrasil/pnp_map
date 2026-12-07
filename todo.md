@@ -7,7 +7,7 @@
 - ✔ switching from unfugt map to fogt map does not display flog on later map
 - ✔ drawing styling
 - ✔ gracefull shutdown
-- verry minor issues with token selection (selection space is sligtly to big)
+- ✔ token selection space was slightly too big
 - ✔ move draw inicator along even in drawing
 - ✔ upload of gelatius cube results in error 
 - ✔ upload of tokens needs reload
