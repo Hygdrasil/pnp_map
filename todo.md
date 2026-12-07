@@ -12,7 +12,7 @@
 - ✔ upload of gelatius cube results in error 
 - ✔ upload of tokens needs reload
 - ✔ token size by upload to small (still an issue?)
-- zoom adds boarder left and right of canvas
+- ✔ zoom adds boarder left and right of canvas
 
 ## features
 1. ✔ storing state
@@ -21,7 +21,7 @@
 1. ✔ mark npcs as dead
 1. ✔ hide npcs behind fog 
 1. display map name on selection
-1. weiße kreise um tokens
+1. ✔ weiße kreise um tokens
 1. ✔ upload of maps
 1. ✔ hide map select for pcs
 1. ✔ clear tokens from map
