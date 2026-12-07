@@ -54,8 +54,15 @@ function drawOverlay(position) {
 
 }
 
+export function clearDrawIndicator() {
+    overlayLayer.destroyChildren();
+    overlayLayer.draw();
+}
+
 export function drawMouseMove(position) {
     drawOverlay(position);
+    if (!lastLine) return;
+
     const absolute = toAbsoluteCanvasPosition(position);
     currentDrawing.push([position.x, position.y]);
     const newPoints = lastLine.points().concat([absolute.x, absolute.y]);
@@ -70,7 +77,10 @@ function hexToRgbArray(hex) {
 }
 
 export function drawMouseUp(position) {
-    if (!lastLine) return;
+    if (!lastLine) {
+        clearDrawIndicator();
+        return;
+    }
     lastLine = null;
     const serverSideModeSetting = Object.entries(modeSettingMap).find(([key, value]) => value === mode_setting)?.[0] || 'Brush';
     const drawing = {
@@ -92,6 +102,7 @@ export function drawMouseUp(position) {
             console.error('Failed to save drawing:', response.statusText);
         }
     })
+    clearDrawIndicator();
 }
 
 export async function loadDrawing() {
