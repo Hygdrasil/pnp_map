@@ -43,6 +43,10 @@ impl UnsyncedMaps {
         &self.0
     }
 
+    pub fn inner_mut(&mut self) -> &mut HashMap<String, MapState> {
+        &mut self.0
+    }
+
     pub fn from(maps: HashMap<String, MapState>) -> Self {
         UnsyncedMaps(maps)
     }
@@ -60,9 +64,34 @@ impl UnsyncedMaps {
                 .expect("Failed to read players directory")
                 .flatten()
             {
-                let path = Path::new("images/token/players").join(entry.file_name());
+                if !entry
+                    .file_type()
+                    .map(|file_type| file_type.is_file())
+                    .unwrap_or(false)
+                {
+                    continue;
+                }
+                let extension = entry
+                    .path()
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                if !matches!(
+                    extension.as_str(),
+                    "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif"
+                ) {
+                    continue;
+                }
+                let source_path = Path::new("images/token/players").join(entry.file_name());
+                let path = crate::token_images::ensure_processed(
+                    source_path
+                        .to_str()
+                        .expect("Token source path should be valid UTF-8"),
+                )
+                .expect("Failed to process default token image");
                 let token = Token {
-                    path: path.to_str().unwrap().to_string(),
+                    path,
                     id: Uuid::new_v4(),
                     x,
                     y: 0.0,
