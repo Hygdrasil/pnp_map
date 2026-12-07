@@ -11,6 +11,8 @@ import {
     stage,
     overlayLayer,
     canvas_container,
+    currentZoom,
+    panStageBy,
 } from './canvas_helper.js';
 
 import {
@@ -33,6 +35,8 @@ import {
 } from './user_elements.js';
 
 const canvas = document.getElementById('canvas-container');
+let isPanningMap = false;
+let lastPanPoint = null;
 
 document.addEventListener('DOMContentLoaded', () => {
     // Set "drag" as the default selected mouse action
@@ -47,6 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function updateMouseAction(selectedValue) {
     currentToken = null;
+    stopMapPan();
     mouseAction = selectedValue;
     const drawOptions = document.getElementById('draw-options');
     if (drawOptions) {
@@ -71,12 +76,32 @@ function selectTokenAtPosition(position) {
     if (currentToken) {
         if (!currentToken.hidden || gm_mode) {
             currentToken.isDragging = true;
+            return currentToken;
         }
     }
-    else {
-        console.log('No token selected for moving.', position, tokens);
-    }
-    return currentToken;
+    currentToken = null;
+    return null;
+}
+
+function startMapPan(clientX, clientY) {
+    isPanningMap = true;
+    lastPanPoint = { x: clientX, y: clientY };
+    document.getElementById('map-viewport').classList.add('is-panning');
+}
+
+function moveMapPan(clientX, clientY) {
+    if (!isPanningMap || !lastPanPoint) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width ? stage.width() / rect.width : 1;
+    const scaleY = rect.height ? stage.height() / rect.height : 1;
+    panStageBy((clientX - lastPanPoint.x) * scaleX, (clientY - lastPanPoint.y) * scaleY);
+    lastPanPoint = { x: clientX, y: clientY };
+}
+
+function stopMapPan() {
+    isPanningMap = false;
+    lastPanPoint = null;
+    document.getElementById('map-viewport').classList.remove('is-panning');
 }
 
 function onTouchStart(position) {
@@ -175,29 +200,65 @@ function getMousePos(e) {
 
 canvas.addEventListener('mousedown', (e) => {
     const mousePos = getMousePos(e);
+    if (mouseAction === 'drag' && e.button === 0) {
+        selectTokenAtPosition(mousePos);
+        if (!currentToken && currentZoom > 1) {
+            startMapPan(e.clientX, e.clientY);
+        }
+        e.preventDefault();
+        return;
+    }
     e.preventDefault();
     onTouchStart(mousePos);
 });
 
 canvas.addEventListener('mousemove', async (e) => {
+    if (isPanningMap) return;
     const mousePos = getMousePos(e);
     await onTouchMove(mousePos);
 });
 
 canvas.addEventListener('mouseup', async (e) => {
+    if (isPanningMap) {
+        stopMapPan();
+        return;
+    }
     const mousePos = getMousePos(e);
     await onTouchEnd(mousePos);
 });
 
+window.addEventListener('mousemove', (e) => moveMapPan(e.clientX, e.clientY));
+window.addEventListener('mouseup', stopMapPan);
+window.addEventListener('blur', stopMapPan);
+
 canvas.addEventListener('touchstart', (e) => {
-    console.log('Touch start event detected.');
+    if (e.touches.length > 1) {
+        if (currentToken) currentToken.isDragging = false;
+        currentToken = null;
+        stopMapPan();
+        return;
+    }
     const touchPos = getTouchPos(e);
+    if (mouseAction === 'drag') {
+        selectTokenAtPosition(touchPos);
+        if (!currentToken && currentZoom > 1) {
+            startMapPan(e.touches[0].clientX, e.touches[0].clientY);
+        }
+        e.preventDefault();
+        return;
+    }
     if (onTouchStart(touchPos)) {
         e.preventDefault(); // Prevent scrolling
     }
 });
 
 canvas.addEventListener('touchmove', async (e) => {
+    if (e.touches.length > 1) return;
+    if (isPanningMap) {
+        moveMapPan(e.touches[0].clientX, e.touches[0].clientY);
+        e.preventDefault();
+        return;
+    }
     const position = getTouchPos(e);
     if (await onTouchMove(position)) {
         e.preventDefault();
@@ -205,6 +266,12 @@ canvas.addEventListener('touchmove', async (e) => {
 });
 
 canvas.addEventListener('touchend', async (e) => {
+    if (e.touches.length > 0) return;
+    if (isPanningMap) {
+        stopMapPan();
+        e.preventDefault();
+        return;
+    }
     let position = {
         x: e.changedTouches[0].clientX - canvas.getBoundingClientRect().left,
         y: e.changedTouches[0].clientY - canvas.getBoundingClientRect().top

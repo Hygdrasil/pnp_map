@@ -1,4 +1,4 @@
-import { drawAll, drawBackground, canvas_container } from './canvas_helper.js';
+import { drawAll, drawBackground, mapBounds } from './canvas_helper.js';
 
 export let fogEnabled = false;
 export let isGridView = false;
@@ -14,7 +14,7 @@ if (!gm_mode) {
 
 export function getTokenSize() {
     const sliderValue = parseInt(tokenSizeSlider.max) - parseInt(tokenSizeSlider.value)
-    return canvas_container.width / sliderValue
+    return mapBounds.width / sliderValue
 }
 
 export function setTokenSize(size) {

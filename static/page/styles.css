@@ -4,11 +4,19 @@ body {
     font-family: 'MedievalSharp', cursive;
     /* Medieval Font */
     margin: 0;
-    /* Remove default margin */
     padding: 0;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: stretch;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
 }
 
 .container,
@@ -20,24 +28,99 @@ body {
     /* Adjust based on your layout */
 }
 
-canvas-container {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    /* Adjust the positioning */
-    border: 5px solid #8B4513;
-    /* Dark brown border */
-    background-color: #ffffff;
-    /* White canvas */
-    border-radius: 5px;
-    /* Rounded edges */
-    /* position: relative;*/
+#page-header {
+    flex: 0 0 auto;
+    width: 100%;
+}
+
+#page-header h1 {
+    margin: 8px 58px;
+    font-size: clamp(1.05rem, 3vw, 2rem);
+    line-height: 1.2;
+}
+
+#map-viewport {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: transparent;
     z-index: 1;
-    /* Ensure it's on top */
-    border: 1px solid black;
-    /* Helps visualize the canvas */
-    width: auto;
-    height: auto;
+    touch-action: none;
+}
+
+#canvas-container {
+    position: relative;
+    flex: 0 0 auto;
+    overflow: hidden;
+    background-color: transparent;
+    touch-action: none;
+}
+
+#map-viewport.can-pan,
+#map-viewport.can-pan #canvas-container {
+    cursor: grab;
+}
+
+#map-viewport.is-panning,
+#map-viewport.is-panning #canvas-container {
+    cursor: grabbing;
+}
+
+.map-zoom-controls {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid rgba(91, 52, 29, 0.7);
+    border-radius: 8px;
+    background: rgba(255, 248, 220, 0.94);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    font-family: Arial, sans-serif;
+}
+
+.map-zoom-button,
+.map-zoom-level {
+    min-width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 5px;
+    color: #fff8dc;
+    background: #654321;
+    font-size: 20px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.map-zoom-level {
+    min-width: 64px;
+    font-size: 13px;
+}
+
+.map-zoom-button:hover,
+.map-zoom-level:hover {
+    color: #654321;
+    background: #ffd700;
+}
+
+.map-zoom-button:disabled {
+    color: rgba(255, 248, 220, 0.65);
+    background: #8c765f;
+    cursor: default;
+}
+
+.map-zoom-button:focus-visible,
+.map-zoom-level:focus-visible {
+    outline: 2px solid #8b4513;
+    outline-offset: 2px;
 }
 
 .navbar-toggler {
@@ -88,6 +171,29 @@ h1 {
     margin-top: 20px;
     color: #8B4513;
     /* Dark brown color */
+}
+
+@media (max-width: 600px) {
+    #page-header h1 {
+        margin: 6px 56px;
+        font-size: 1.1rem;
+    }
+
+    .map-zoom-controls {
+        right: 8px;
+        bottom: 8px;
+        gap: 3px;
+    }
+
+    .map-zoom-button,
+    .map-zoom-level {
+        min-width: 42px;
+        height: 42px;
+    }
+
+    .map-zoom-level {
+        min-width: 58px;
+    }
 }
 
 .medbutton {
