@@ -32,7 +32,8 @@ import {
 import {
     drawMouseUp,
     drawMouseDown,
-    drawMouseMove
+    drawMouseMove,
+    clearDrawIndicator,
 } from './draw_helper.js';
 
 import {
@@ -108,6 +109,9 @@ document.addEventListener('DOMContentLoaded', () => {
 function updateMouseAction(selectedValue) {
     cancelCurrentTokenMove();
     stopMapPan();
+    if (mouseAction === 'draw' && selectedValue !== 'draw') {
+        clearDrawIndicator();
+    }
     mouseAction = selectedValue;
     drawOverlay();
     const drawOptions = document.getElementById('draw-options');
