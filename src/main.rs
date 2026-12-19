@@ -767,6 +767,85 @@ async fn initiative(
         .await
 }
 
+#[rocket::get("/initiative/image?<background>")]
+async fn initiative_order_image(
+    background: String,
+    active_map: &State<ActiveMap>,
+    maps: &State<Maps>,
+) -> Result<ImageResponse, Status> {
+    let background_color = parse_css_rgb_color(&background)?;
+    let map_name = active_map.lock().await.clone();
+    if Path::new(&map_name)
+        .file_name()
+        .and_then(|name| name.to_str())
+        != Some(map_name.as_str())
+    {
+        return Err(Status::NotFound);
+    }
+
+    let ordered_tokens = maps
+        .lock()
+        .await
+        .access(&map_name, |map_state| {
+            map_state
+                .initiative
+                .as_slice()
+                .iter()
+                .filter_map(|entry| {
+                    map_state
+                        .tokens
+                        .iter()
+                        .find(|token| token.id == entry.token_id)
+                        .cloned()
+                })
+                .collect::<Vec<_>>()
+        })
+        .await;
+
+    let image =
+        token_images::create_initiative_order_image(&ordered_tokens, background_color, 1920, 462)
+            .map_err(|error| {
+            eprintln!("Failed to create initiative image for {map_name}: {error}");
+            Status::InternalServerError
+        })?;
+
+    let mut pixels = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut pixels), image::ImageFormat::WebP)
+        .map_err(|error| {
+            eprintln!("Failed to encode initiative image for {map_name}: {error}");
+            Status::InternalServerError
+        })?;
+
+    Ok(ImageResponse {
+        pixels,
+        more: Header::new("Cache-Control", "no-cache"),
+    })
+}
+
+fn parse_css_rgb_color(value: &str) -> Result<image::Rgba<u8>, Status> {
+    let (function, components) = value.split_once('(').ok_or(Status::BadRequest)?;
+    if !matches!(function.trim(), "rgb" | "rgba") {
+        return Err(Status::BadRequest);
+    }
+    let components = components
+        .strip_suffix(')')
+        .ok_or(Status::BadRequest)?
+        .split(',')
+        .take(3)
+        .map(|component| {
+            component
+                .trim()
+                .parse::<u8>()
+                .map_err(|_| Status::BadRequest)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let [red, green, blue] = components.as_slice() else {
+        return Err(Status::BadRequest);
+    };
+    Ok(image::Rgba([*red, *green, *blue, 255]))
+}
+
 #[rocket::post("/initiative", format = "json", data = "<initiative>")]
 async fn initiative_update(
     initiative: Json<InitiativeUpdate>,
@@ -854,6 +933,7 @@ async fn main() -> Result<(), Box<rocket::Error>> {
                 drawing_update,
                 drawing,
                 initiative,
+                initiative_order_image,
                 initiative_update
             ],
         )
