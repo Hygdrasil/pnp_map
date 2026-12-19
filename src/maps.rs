@@ -47,6 +47,10 @@ impl InitiativeOrder {
         InitiativeOrder(Vec::new())
     }
 
+    pub fn as_slice(&self) -> &[Initiative] {
+        &self.0
+    }
+
     pub fn insert(&mut self, token_id: Uuid) {
         if !self.0.iter().any(|entry| entry.token_id == token_id) {
             self.0.push(Initiative {
