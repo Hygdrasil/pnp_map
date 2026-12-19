@@ -41,6 +41,7 @@ import {
 
 import {
     setInitiative,
+    refreshInitiative,
     initializeInitiativeOverlay,
 } from './initiative.js';
 
@@ -63,7 +64,8 @@ async function handleMessage(event) {
     } else if (update.Background !== undefined) {
         init();
     } else if (update.Token !== undefined) {
-        await updateToken(update.Token);
+        const isNewToken = await updateToken(update.Token);
+        if (isNewToken) refreshInitiative();
         const token = tokens.get(update.Token.id);
         drawToken(token);
         drawTokenMoves();
@@ -143,9 +145,10 @@ async function init() {
     await init_canvas();
     drawAll();
 };
-Promise.resolve(init());
-Promise.resolve(initializeInitiativeOverlay());
-connectWebSocket();
+Promise.resolve(init()).then(() => {
+    initializeInitiativeOverlay();
+    connectWebSocket();
+});
 
 window.setInterval(() => {
     if (pruneExpiredTokenMoves()) drawTokenMoves();

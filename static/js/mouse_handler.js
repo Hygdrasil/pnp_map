@@ -45,6 +45,10 @@ import {
     createLocalTokenMove,
 } from './token_moves.js';
 
+import {
+    selectInitiativeToken,
+} from './initiative.js';
+
 const canvas = document.getElementById('canvas-container');
 let isPanningMap = false;
 let lastPanPoint = null;
@@ -136,6 +140,7 @@ function selectTokenAtPosition(position) {
     currentToken = [...tokens.values()].reverse().find(token => isHoveringToken(token, position));
     if (currentToken) {
         if (!currentToken.hidden || gm_mode) {
+            selectInitiativeToken(currentToken.id);
             currentToken.isDragging = true;
             tokenMovePath = [getGridCellAtPosition({ x: currentToken.x, y: currentToken.y })];
             currentTokenMovePosition = { x: currentToken.x, y: currentToken.y };
@@ -152,6 +157,13 @@ function selectTokenAtPosition(position) {
     tokenMovePath = [];
     tokenPointerSamples = [];
     return null;
+}
+
+function highlightInitiativeTokenAtPosition(position) {
+    const token = [...tokens.values()].reverse().find(candidate => isHoveringToken(candidate, position));
+    if (token && (!token.hidden || gm_mode)) {
+        selectInitiativeToken(token.id, true);
+    }
 }
 
 function recordTokenPointerPosition(position) {
@@ -320,11 +332,17 @@ async function onTouchEnd(position) {
             drawMouseUp(position);
             return true;
         case 'modifyToken':
+            highlightInitiativeTokenAtPosition(position);
             tokenMouseUp(position);
             return true;
         default:
-            let clickedToken = currentToken;
-            if (clickedToken === selectTokenAtPosition(position) && clickedToken) {
+            const clickedToken = currentToken;
+            const releasedToken = selectTokenAtPosition(position);
+            if (!clickedToken && releasedToken) {
+                selectInitiativeToken(releasedToken.id, true);
+            }
+            if (clickedToken === releasedToken && clickedToken) {
+                selectInitiativeToken(clickedToken.id, true);
                 currentToken = null;
                 return await handleTokenModification(clickedToken, mouseAction);
             }
@@ -347,6 +365,7 @@ async function releaseSelectedToken() {
     if (currentToken) {
         const token = currentToken;
         token.isDragging = false;
+        selectInitiativeToken(token.id, true);
         stopTokenMoveHeartbeat();
         const finalPosition = currentTokenMovePosition;
         const finalPath = tokenMovePath;
@@ -550,7 +569,9 @@ export async function updateToken(token) {
         existingToken.hidden = token.hidden;
         existingToken.rotation = token.rotation;
         existingToken.size = token.size;
+        return false;
     } else {
         await addToken(token);
+        return true;
     }
 }

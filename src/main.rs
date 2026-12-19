@@ -31,7 +31,7 @@ mod tokens;
 
 use db::{load_maps_state, store_maps_state};
 use fog::{Area, Modification, Point};
-use maps::{Draw, Initiative, InitiativeOrder, UnsyncedMaps};
+use maps::{Draw, InitiativeOrder, InitiativeUpdate, UnsyncedMaps};
 use tokens::Token;
 
 type Maps = Mutex<UnsyncedMaps>;
@@ -205,22 +205,16 @@ async fn modify_token(
                     .position(|token| token.id.to_string() == token_id)
                     .ok_or(Status::NotFound)?;
                 let removed_token = tokens.remove(index);
-                if tokens.iter().any(|token| token.path == removed_token.path) {
-                    Ok(None)
-                } else {
-                    map_state.initiative.remove(&removed_token.path);
-                    Ok(Some(map_state.initiative.clone()))
-                }
+                map_state.initiative.remove(removed_token.id);
+                Ok(map_state.initiative.clone())
             })
             .await?;
         let message = serde_json::to_string(&ClientUpdate::Removed(token_id.to_string()))
             .expect("Failed to serialize token removal message");
         let _ = client_broadcast.send(message);
-        if let Some(initiative) = initiative {
-            let initiative_message = serde_json::to_string(&ClientUpdate::Initiative(initiative))
-                .expect("Failed to serialize initiative update message");
-            let _ = client_broadcast.send(initiative_message);
-        }
+        let initiative_message = serde_json::to_string(&ClientUpdate::Initiative(initiative))
+            .expect("Failed to serialize initiative update message");
+        let _ = client_broadcast.send(initiative_message);
     } else {
         let token = maps
             .lock()
@@ -356,7 +350,7 @@ async fn token_register(
                 return Err(Status::Conflict);
             }
             tokens.push(token.clone());
-            map_state.initiative.insert(&token.path);
+            map_state.initiative.insert(token.id);
             Ok(map_state.initiative.clone())
         })
         .await?;
@@ -775,20 +769,28 @@ async fn initiative(
 
 #[rocket::post("/initiative", format = "json", data = "<initiative>")]
 async fn initiative_update(
-    initiative: Json<Initiative>,
+    initiative: Json<InitiativeUpdate>,
     active_map: &State<ActiveMap>,
     maps: &State<Maps>,
     client_broadcast: &State<ClientBroadcast>,
 ) -> Result<(), Status> {
+    let initiative_update = initiative.into_inner();
     let map_name = active_map.lock().await.clone();
     let initiative: InitiativeOrder = maps
         .lock()
         .await
         .access_mut(&map_name, |map_state| {
-            map_state.initiative.update(&initiative);
-            map_state.initiative.clone()
+            if !map_state
+                .tokens
+                .iter()
+                .any(|token| token.id == initiative_update.token_id)
+            {
+                return Err(Status::NotFound);
+            }
+            map_state.initiative.update(&initiative_update);
+            Ok(map_state.initiative.clone())
         })
-        .await;
+        .await?;
     let _ = client_broadcast.send(
         serde_json::to_string(&ClientUpdate::Initiative(initiative))
             .map_err(|_| Status::InternalServerError)?,

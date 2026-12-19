@@ -69,7 +69,7 @@ body {
     left: calc(env(safe-area-inset-left, 0px) + 12px);
     z-index: 1060;
     width: max-content;
-    max-width: min(230px, calc(100vw - 24px));
+    max-width: min(390px, calc(100vw - 24px));
     max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px);
     overflow: hidden;
     border: 2px solid #8b4513;
@@ -127,10 +127,36 @@ body {
     font-family: Arial, sans-serif;
 }
 
+.initiative-table th {
+    padding: 3px 7px;
+    color: #ffd700;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
 .initiative-table td {
     padding: 5px 7px;
     border-bottom: 1px solid rgba(255, 248, 220, 0.2);
     vertical-align: middle;
+}
+
+.initiative-table tr.is-selected td {
+    background: rgba(255, 215, 0, 0.3);
+    box-shadow: inset 0 2px 0 #ffd700, inset 0 -2px 0 #ffd700;
+}
+
+.initiative-table tr.is-selected td:first-child {
+    box-shadow: inset 3px 0 0 #ffd700, inset 0 2px 0 #ffd700, inset 0 -2px 0 #ffd700;
+}
+
+.initiative-table tr.is-selected td:last-child {
+    box-shadow: inset -3px 0 0 #ffd700, inset 0 2px 0 #ffd700, inset 0 -2px 0 #ffd700;
+}
+
+.initiative-table tr.is-selected td:first-child:last-child {
+    box-shadow: inset 3px 0 0 #ffd700, inset -3px 0 0 #ffd700,
+        inset 0 2px 0 #ffd700, inset 0 -2px 0 #ffd700;
 }
 
 .initiative-table tr:last-child td {
@@ -158,6 +184,10 @@ body {
     background: #fff8dc;
     font: 600 16px/1 Arial, sans-serif;
     text-align: center;
+}
+
+.initiative-hp-value {
+    width: 12ch;
 }
 
 .initiative-value:focus-visible,
