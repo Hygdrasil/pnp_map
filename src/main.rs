@@ -583,15 +583,27 @@ async fn map_cleanup() -> Result<(), Status> {
     let mut entries = fs::read_dir(maps_path)
         .await
         .expect("Failed to read maps directory");
+    let mut broken_files = Vec::new();
 
     while let Some(entry) = entries
         .next_entry()
         .await
         .map_err(|_| Status::InternalServerError)?
     {
-        let file_name = entry.file_name();
-        create_thumbnail_if_needed(file_name.to_str().unwrap()).await?;
-        create_resize_if_needed(file_name.to_str().unwrap()).await?;
+        let file_name = entry.file_name().to_string_lossy().into_owned();
+        let thumbnail_result = create_thumbnail_if_needed(&file_name).await;
+        let resize_result = create_resize_if_needed(&file_name).await;
+
+        if thumbnail_result.is_err() || resize_result.is_err() {
+            broken_files.push(file_name);
+        }
+    }
+
+    if !broken_files.is_empty() {
+        eprintln!(
+            "ERROR: Failed to create thumbnail and/or resized image for map files: {}",
+            broken_files.join(", ")
+        );
     }
 
     Ok(())
