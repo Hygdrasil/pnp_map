@@ -7,6 +7,7 @@ export let mouseAction = 'drag';
 
 import {
     toRelativeCanvasPosition,
+    clampTokenPosition,
     getGridCellAtPosition,
     getGridCoordinatesAtPosition,
     isHoveringToken,
@@ -162,7 +163,7 @@ function selectTokenAtPosition(position) {
 function highlightInitiativeTokenAtPosition(position) {
     const token = [...tokens.values()].reverse().find(candidate => isHoveringToken(candidate, position));
     if (token && (!token.hidden || gm_mode)) {
-        selectInitiativeToken(token.id, true);
+        selectInitiativeToken(token.id);
     }
 }
 
@@ -339,10 +340,10 @@ async function onTouchEnd(position) {
             const clickedToken = currentToken;
             const releasedToken = selectTokenAtPosition(position);
             if (!clickedToken && releasedToken) {
-                selectInitiativeToken(releasedToken.id, true);
+                selectInitiativeToken(releasedToken.id);
             }
             if (clickedToken === releasedToken && clickedToken) {
-                selectInitiativeToken(clickedToken.id, true);
+                selectInitiativeToken(clickedToken.id);
                 currentToken = null;
                 return await handleTokenModification(clickedToken, mouseAction);
             }
@@ -351,9 +352,9 @@ async function onTouchEnd(position) {
 }
 function moveSelectedToken(mousePosition) {
     if (currentToken && currentToken.isDragging) {
-        currentTokenMovePosition = { x: mousePosition.x, y: mousePosition.y };
-        recordTokenPointerPosition(mousePosition);
-        appendTokenMovePathTo(getGridCellAtPosition(mousePosition));
+        currentTokenMovePosition = clampTokenPosition(mousePosition, currentToken.size);
+        recordTokenPointerPosition(currentTokenMovePosition);
+        appendTokenMovePathTo(getGridCellAtPosition(currentTokenMovePosition));
         sendLocalTokenMovePreview();
         startTokenMoveHeartbeat();
         return true;
@@ -365,7 +366,7 @@ async function releaseSelectedToken() {
     if (currentToken) {
         const token = currentToken;
         token.isDragging = false;
-        selectInitiativeToken(token.id, true);
+        selectInitiativeToken(token.id);
         stopTokenMoveHeartbeat();
         const finalPosition = currentTokenMovePosition;
         const finalPath = tokenMovePath;
@@ -518,7 +519,7 @@ canvas.addEventListener('drop', async (event) => {
 
         if (response.ok) {
             const token = await response.json();
-            const tokenPosition = mousePos;
+            const tokenPosition = clampTokenPosition(mousePos, token.size);
             token.x = tokenPosition.x;
             token.y = tokenPosition.y;
             const registerResponse = await fetch('/api/token_register', {
