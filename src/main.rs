@@ -195,7 +195,8 @@ async fn modify_token(
     let modification = *modification;
     let active_map = active_map.lock().await;
     if modification == tokens::Modification::Remove {
-        maps.lock()
+        let initiative = maps
+            .lock()
             .await
             .access_mut(&active_map, |map_state| {
                 let tokens = &mut map_state.tokens;
@@ -203,13 +204,23 @@ async fn modify_token(
                     .iter()
                     .position(|token| token.id.to_string() == token_id)
                     .ok_or(Status::NotFound)?;
-                tokens.remove(index);
-                Ok(tokens.clone())
+                let removed_token = tokens.remove(index);
+                if tokens.iter().any(|token| token.path == removed_token.path) {
+                    Ok(None)
+                } else {
+                    map_state.initiative.remove(&removed_token.path);
+                    Ok(Some(map_state.initiative.clone()))
+                }
             })
             .await?;
         let message = serde_json::to_string(&ClientUpdate::Removed(token_id.to_string()))
             .expect("Failed to serialize token removal message");
         let _ = client_broadcast.send(message);
+        if let Some(initiative) = initiative {
+            let initiative_message = serde_json::to_string(&ClientUpdate::Initiative(initiative))
+                .expect("Failed to serialize initiative update message");
+            let _ = client_broadcast.send(initiative_message);
+        }
     } else {
         let token = maps
             .lock()
@@ -336,7 +347,8 @@ async fn token_register(
     let mut token = token.into_inner();
     token.path = token_images::ensure_processed(&token.path)?;
     let active_map = active_map.lock().await;
-    maps.lock()
+    let initiative = maps
+        .lock()
         .await
         .access_mut(&active_map, |map_state| {
             let tokens = &mut map_state.tokens;
@@ -344,12 +356,16 @@ async fn token_register(
                 return Err(Status::Conflict);
             }
             tokens.push(token.clone());
-            Ok(())
+            map_state.initiative.insert(&token.path);
+            Ok(map_state.initiative.clone())
         })
         .await?;
     let message = serde_json::to_string(&ClientUpdate::Token(token))
         .expect("Failed to serialize token update message");
     let _ = client_broadcast.send(message);
+    let initiative_message = serde_json::to_string(&ClientUpdate::Initiative(initiative))
+        .expect("Failed to serialize initiative update message");
+    let _ = client_broadcast.send(initiative_message);
     store_maps_state(maps).await;
     Ok(())
 }

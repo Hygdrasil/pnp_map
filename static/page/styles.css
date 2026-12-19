@@ -63,6 +63,119 @@ body {
     box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.2);
 }
 
+.initiative-widget {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 56px);
+    left: calc(env(safe-area-inset-left, 0px) + 12px);
+    z-index: 1060;
+    width: max-content;
+    max-width: min(230px, calc(100vw - 24px));
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px);
+    overflow: hidden;
+    border: 2px solid #8b4513;
+    border-radius: 9px;
+    color: #fff8dc;
+    background: rgba(101, 67, 33, 0.94);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+}
+
+.initiative-widget.is-collapsed {
+    width: auto;
+    max-height: none;
+}
+
+.initiative-widget-header {
+    display: flex;
+    min-height: 42px;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 5px;
+    cursor: move;
+    touch-action: none;
+    user-select: none;
+}
+
+.initiative-widget-toggle {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    height: 36px;
+    border: 1px solid rgba(255, 248, 220, 0.45);
+    border-radius: 7px;
+    color: #fff8dc;
+    background: rgba(139, 69, 19, 0.75);
+    font: bold 20px/1 Arial, sans-serif;
+    cursor: pointer;
+}
+
+.initiative-widget-toggle:hover {
+    color: #654321;
+    background: #ffd700;
+}
+
+.initiative-widget-content {
+    max-height: min(55vh, 500px);
+    overflow: auto;
+    border-top: 1px solid rgba(255, 248, 220, 0.35);
+}
+
+.initiative-table {
+    width: auto;
+    border-collapse: collapse;
+    font-family: Arial, sans-serif;
+}
+
+.initiative-table td {
+    padding: 5px 7px;
+    border-bottom: 1px solid rgba(255, 248, 220, 0.2);
+    vertical-align: middle;
+}
+
+.initiative-table tr:last-child td {
+    border-bottom: 0;
+}
+
+.initiative-image {
+    display: block;
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+}
+
+.initiative-value-cell {
+    width: 1%;
+    white-space: nowrap;
+}
+
+.initiative-value {
+    width: 4.5em;
+    min-height: 36px;
+    border: 1px solid #654321;
+    border-radius: 5px;
+    color: #3d2918;
+    background: #fff8dc;
+    font: 600 16px/1 Arial, sans-serif;
+    text-align: center;
+}
+
+.initiative-value:focus-visible,
+.initiative-widget-toggle:focus-visible {
+    outline: 2px solid #ffd700;
+    outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+    .initiative-widget {
+        max-width: calc(100vw - 24px);
+    }
+
+    .initiative-widget.is-collapsed {
+        width: auto;
+    }
+}
+
 #page-header h1 {
     margin: 8px 58px;
     font-size: clamp(1.05rem, 3vw, 2rem);
@@ -158,6 +271,7 @@ body {
     /*top: 20px;*/
     /*right: 20px;*/
     z-index: 1100;
+    margin-left: 0;
 }
 
 .navbar {

@@ -41,7 +41,7 @@ import {
 
 import {
     setInitiative,
-    initiativeOrder
+    initializeInitiativeOverlay,
 } from './initiative.js';
 
 Promise.resolve(loadTokenSize());
@@ -144,6 +144,7 @@ async function init() {
     drawAll();
 };
 Promise.resolve(init());
+Promise.resolve(initializeInitiativeOverlay());
 connectWebSocket();
 
 window.setInterval(() => {

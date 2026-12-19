@@ -18,6 +18,18 @@
             Not connected
         </div>
     </header>
+    <section id="initiative-widget" class="initiative-widget is-collapsed" aria-label="Initiative order">
+        <div class="initiative-widget-header" id="initiative-widget-drag-handle">
+            <button type="button" class="initiative-widget-toggle" id="initiative-widget-toggle"
+                aria-expanded="false" aria-controls="initiative-widget-content" aria-label="Open initiative order"
+                title="Open initiative order">⚔️</button>
+        </div>
+        <div id="initiative-widget-content" class="initiative-widget-content" hidden>
+            <table class="initiative-table" aria-label="Initiative order">
+                <tbody id="initiative-table-body"></tbody>
+            </table>
+        </div>
+    </section>
     <div id="map-viewport">
         <div id="canvas-container">
             <!--<canvas id="canvas"></canvas>-->

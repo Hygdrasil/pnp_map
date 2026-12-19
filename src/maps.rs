@@ -62,6 +62,10 @@ impl InitiativeOrder {
         }
         self.sort();
     }
+
+    pub fn remove(&mut self, image: &str) {
+        self.0.retain(|initiative| initiative.image != image);
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
