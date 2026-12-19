@@ -69,7 +69,7 @@ body {
     left: calc(env(safe-area-inset-left, 0px) + 12px);
     z-index: 1060;
     width: max-content;
-    max-width: min(390px, calc(100vw - 24px));
+    max-width: min(320px, calc(100vw - 24px));
     max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px);
     overflow: hidden;
     border: 2px solid #8b4513;
@@ -125,18 +125,110 @@ body {
     width: auto;
     border-collapse: collapse;
     font-family: Arial, sans-serif;
+    font-size: 14px;
 }
 
-.initiative-table th {
-    padding: 3px 7px;
+.initiative-column-controls {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+}
+
+.initiative-column-controls[hidden] {
+    display: none;
+}
+
+.initiative-widget.all-columns-collapsed .initiative-widget-header {
+    display: grid;
+    grid-template-columns: repeat(2, 36px);
+    grid-template-rows: repeat(2, 36px);
+    gap: 4px;
+    justify-content: center;
+    align-content: center;
+}
+
+.initiative-widget.all-columns-collapsed .initiative-column-controls {
+    display: contents;
+}
+
+.initiative-widget.all-columns-collapsed .initiative-column-controls[hidden] {
+    display: none;
+}
+
+.initiative-widget.is-collapsed .initiative-widget-header {
+    display: flex;
+}
+
+.initiative-widget.is-collapsed .initiative-column-controls {
+    display: none;
+}
+
+.initiative-widget.all-columns-collapsed .initiative-column-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid rgba(255, 248, 220, 0.45);
+    border-radius: 7px;
+    color: #fff8dc;
+    background: rgba(139, 69, 19, 0.75);
+    font: bold 18px/1 Arial, sans-serif;
+}
+
+.initiative-widget.all-columns-collapsed .initiative-column-toggle::after {
+    margin-left: 0;
+}
+
+.initiative-column-toggle {
+    padding: 2px 3px;
     color: #ffd700;
-    font-size: 12px;
+    font-size: 10px;
     font-weight: 600;
-    text-align: center;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    font-family: Arial, sans-serif;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.initiative-column-toggle::after {
+    content: '▾';
+    margin-left: 3px;
+}
+
+.initiative-column-toggle[aria-expanded="false"]::after {
+    content: '▸';
+    margin-left: 0;
+}
+
+.initiative-column-toggle:hover {
+    color: #fff8dc;
+    background: rgba(255, 215, 0, 0.18);
+}
+
+.initiative-column-toggle:focus-visible {
+    outline: 2px solid #ffd700;
+    outline-offset: 1px;
+}
+
+.initiative-table.is-column-collapsed-initiative td[data-column="initiative"],
+.initiative-table.is-column-collapsed-max-hp td[data-column="max-hp"],
+.initiative-table.is-column-collapsed-hp td[data-column="hp"] {
+    display: none;
+}
+
+.initiative-column-toggle.is-collapsed {
+    padding-right: 1px;
+    padding-left: 1px;
 }
 
 .initiative-table td {
-    padding: 5px 7px;
+    padding: 5px 4px;
     border-bottom: 1px solid rgba(255, 248, 220, 0.2);
     vertical-align: middle;
 }
@@ -165,9 +257,20 @@ body {
 
 .initiative-image {
     display: block;
-    width: 44px;
-    height: 44px;
+    width: 36px;
+    height: 36px;
     object-fit: contain;
+}
+
+.initiative-image-content {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.initiative-health-icon {
+    font-size: 1.15rem;
+    line-height: 1;
 }
 
 .initiative-value-cell {
@@ -178,16 +281,17 @@ body {
 .initiative-value {
     width: 4.5em;
     min-height: 36px;
+    padding: 0 1px;
     border: 1px solid #654321;
     border-radius: 5px;
     color: #3d2918;
     background: #fff8dc;
-    font: 600 16px/1 Arial, sans-serif;
+    font: 600 14px/1 Arial, sans-serif;
     text-align: center;
 }
 
 .initiative-hp-value {
-    width: 12ch;
+    text-align: right;
 }
 
 .initiative-value:focus-visible,
