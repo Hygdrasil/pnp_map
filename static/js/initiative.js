@@ -9,6 +9,11 @@ const toggleButton = document.getElementById('initiative-widget-toggle');
 const content = document.getElementById('initiative-widget-content');
 const columnControls = document.getElementById('initiative-column-controls');
 const tableBody = document.getElementById('initiative-table-body');
+const imageButton = document.getElementById('initiative-image-button');
+const imageDialog = document.getElementById('initiative-image-dialog');
+const imageCloseButton = document.getElementById('initiative-image-close');
+const imageStatus = document.getElementById('initiative-image-status');
+const imagePreview = document.getElementById('initiative-image-preview');
 const positionStorageKey = 'initiative-widget-position';
 const columnStorageKey = 'initiative-widget-collapsed-columns';
 const U32_MAX = 4_294_967_295;
@@ -30,6 +35,8 @@ let initiativeVersion = 0;
 let activeDrag = null;
 let suppressToggleClick = false;
 let selectedTokenId = null;
+let initiativeImageUrl = null;
+let initiativeImageRequest = 0;
 
 function loadCollapsedColumns() {
     try {
@@ -366,6 +373,52 @@ export async function initializeInitiativeOverlay() {
             return;
         }
         setExpanded(widget.classList.contains('is-collapsed'));
+    });
+    imageButton.addEventListener('click', async () => {
+        imageDialog.showModal();
+        imagePreview.hidden = true;
+        imageStatus.hidden = false;
+        imageStatus.textContent = 'Generating image…';
+        const requestId = ++initiativeImageRequest;
+
+        try {
+            const params = new URLSearchParams({
+                background: getComputedStyle(document.body).backgroundColor,
+                _: String(Date.now()),
+            });
+            const response = await fetch(`/api/initiative/image?${params}`, { cache: 'no-store' });
+            if (!response.ok) throw new Error(response.statusText || `HTTP ${response.status}`);
+
+            const imageUrl = URL.createObjectURL(await response.blob());
+            if (requestId !== initiativeImageRequest || !imageDialog.open) {
+                URL.revokeObjectURL(imageUrl);
+                return;
+            }
+
+            if (initiativeImageUrl) URL.revokeObjectURL(initiativeImageUrl);
+            initiativeImageUrl = imageUrl;
+            imagePreview.src = imageUrl;
+            await imagePreview.decode();
+            if (requestId !== initiativeImageRequest || !imageDialog.open) return;
+
+            imagePreview.hidden = false;
+            imageStatus.hidden = true;
+        } catch (error) {
+            if (requestId !== initiativeImageRequest || !imageDialog.open) return;
+            console.error('Failed to load initiative image:', error);
+            imageStatus.textContent = 'Could not generate the initiative image.';
+        }
+    });
+    imageCloseButton.addEventListener('click', () => imageDialog.close());
+    imageDialog.addEventListener('click', event => {
+        if (event.target === imageDialog) imageDialog.close();
+    });
+    imageDialog.addEventListener('close', () => {
+        initiativeImageRequest += 1;
+        if (initiativeImageUrl) URL.revokeObjectURL(initiativeImageUrl);
+        initiativeImageUrl = null;
+        imagePreview.removeAttribute('src');
+        imagePreview.hidden = true;
     });
     dragHandle.addEventListener('pointerdown', beginDrag);
     dragHandle.addEventListener('pointermove', moveWidget);
