@@ -20,20 +20,23 @@
     </header>
     <section id="initiative-widget" class="initiative-widget is-collapsed" aria-label="Initiative order">
         <div class="initiative-widget-header" id="initiative-widget-drag-handle">
-            <button type="button" class="initiative-widget-toggle" id="initiative-widget-toggle"
-                aria-expanded="false" aria-controls="initiative-widget-content" aria-label="Open initiative order"
+            <button type="button" class="initiative-widget-toggle" id="initiative-widget-toggle" aria-expanded="false"
+                aria-controls="initiative-widget-content" aria-label="Open initiative order"
                 title="Open initiative order">⚔️</button>
+            <div id="initiative-column-controls" class="initiative-column-controls gm-only" hidden>
+                <button type="button" class="initiative-column-toggle" data-column-toggle="initiative"
+                    aria-expanded="true" aria-label="Collapse Initiative column"
+                    title="Collapse Initiative column">Initiative</button>
+                <button type="button" class="initiative-column-toggle" data-column-toggle="max-hp"
+                    aria-expanded="true" aria-label="Collapse Max HP column"
+                    title="Collapse Max HP column">Max HP</button>
+                <button type="button" class="initiative-column-toggle" data-column-toggle="hp"
+                    aria-expanded="true" aria-label="Collapse HP column"
+                    title="Collapse HP column">HP</button>
+            </div>
         </div>
         <div id="initiative-widget-content" class="initiative-widget-content" hidden>
             <table class="initiative-table" aria-label="Initiative order">
-                <thead id="initiative-table-header" hidden>
-                    <tr>
-                        <th aria-hidden="true"></th>
-                        <th scope="col">Initiative</th>
-                        <th scope="col">Max HP</th>
-                        <th scope="col">HP</th>
-                    </tr>
-                </thead>
                 <tbody id="initiative-table-body"></tbody>
             </table>
         </div>
@@ -43,8 +46,10 @@
             <!--<canvas id="canvas"></canvas>-->
         </div>
         <div class="map-zoom-controls" role="group" aria-label="Map zoom controls">
-            <button type="button" class="map-zoom-button" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
-            <button type="button" class="map-zoom-level" id="zoom-level" aria-label="Reset zoom" title="Reset zoom">100%</button>
+            <button type="button" class="map-zoom-button" id="zoom-out" aria-label="Zoom out"
+                title="Zoom out">−</button>
+            <button type="button" class="map-zoom-level" id="zoom-level" aria-label="Reset zoom"
+                title="Reset zoom">100%</button>
             <button type="button" class="map-zoom-button" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
         </div>
     </div>

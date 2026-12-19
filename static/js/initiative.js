@@ -7,15 +7,69 @@ const widget = document.getElementById('initiative-widget');
 const dragHandle = document.getElementById('initiative-widget-drag-handle');
 const toggleButton = document.getElementById('initiative-widget-toggle');
 const content = document.getElementById('initiative-widget-content');
-const tableHeader = document.getElementById('initiative-table-header');
+const columnControls = document.getElementById('initiative-column-controls');
 const tableBody = document.getElementById('initiative-table-body');
 const positionStorageKey = 'initiative-widget-position';
+const columnStorageKey = 'initiative-widget-collapsed-columns';
 const U32_MAX = 4_294_967_295;
+const healthIcons = [
+    { icon: '👑', label: 'Full health' },
+    { icon: '🛡️', label: 'High health' },
+    { icon: '⚔️', label: 'Wounded' },
+    { icon: '🩸', label: 'Low health' },
+    { icon: '☠️', label: 'Dead' },
+];
+const initiativeColumns = {
+    initiative: { label: 'Initiative', compactLabel: '' },
+    'max-hp': { label: 'Max HP', compactLabel: '' },
+    hp: { label: 'HP', compactLabel: '' },
+};
+const collapsedColumns = loadCollapsedColumns();
 
 let initiativeVersion = 0;
 let activeDrag = null;
 let suppressToggleClick = false;
 let selectedTokenId = null;
+
+function loadCollapsedColumns() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(columnStorageKey) || '{}');
+        return Object.fromEntries(Object.keys(initiativeColumns).map(column => [column, saved[column] === true]));
+    } catch (_) {
+        return Object.fromEntries(Object.keys(initiativeColumns).map(column => [column, false]));
+    }
+}
+
+function renderColumnVisibility() {
+    const allCollapsed = Object.values(collapsedColumns).every(Boolean);
+    widget.classList.toggle('all-columns-collapsed', gm_mode && allCollapsed);
+
+    for (const [column, { label, compactLabel }] of Object.entries(initiativeColumns)) {
+        const collapsed = collapsedColumns[column];
+        tableBody.closest('table').classList.toggle(`is-column-collapsed-${column}`, collapsed);
+
+        const button = columnControls.querySelector(`[data-column-toggle="${column}"]`);
+        button.classList.toggle('is-collapsed', collapsed);
+        button.textContent = collapsed ? compactLabel : label;
+        button.setAttribute('aria-expanded', String(!collapsed));
+        button.setAttribute('aria-label', `${collapsed ? 'Expand' : 'Collapse'} ${label} column`);
+        button.title = `${collapsed ? 'Expand' : 'Collapse'} ${label} column`;
+    }
+}
+
+for (const button of columnControls.querySelectorAll('[data-column-toggle]')) {
+    button.addEventListener('click', () => {
+        const column = button.dataset.columnToggle;
+        collapsedColumns[column] = !collapsedColumns[column];
+        renderColumnVisibility();
+        try {
+            localStorage.setItem(columnStorageKey, JSON.stringify(collapsedColumns));
+        } catch (error) {
+            console.warn('Could not save collapsed initiative columns:', error);
+        }
+    });
+}
+renderColumnVisibility();
 
 function normalizedOrder(order) {
     if (!Array.isArray(order)) return [];
@@ -31,9 +85,24 @@ function normalizedOrder(order) {
         .sort((a, b) => b.initiative - a.initiative);
 }
 
+function healthStatus(entry) {
+    if (entry.max_hp === 0) return { ...healthIcons[0], label: 'No maximum HP' };
+    if (entry.hp >= entry.max_hp) return healthIcons[0];
+    if (entry.hp === 0) return healthIcons[4];
+
+    const healthRatio = entry.hp / entry.max_hp;
+    if (healthRatio > 2 / 3) return healthIcons[1];
+    if (healthRatio > 1 / 3) return healthIcons[2];
+    return healthIcons[3];
+}
+
 function renderInitiative() {
     tableBody.replaceChildren();
-    tableHeader.hidden = !gm_mode;
+    columnControls.hidden = !gm_mode;
+    const showHealthIcons = !gm_mode && initiativeOrder.some(entry => entry.max_hp > 0);
+    const initiativeDigits = Math.max(1, ...initiativeOrder.map(entry => String(entry.initiative).length));
+    const maxHpDigits = Math.max(1, ...initiativeOrder.map(entry => String(entry.max_hp).length));
+    const hpDigits = Math.max(1, ...initiativeOrder.map(entry => String(entry.hp).length));
 
     for (const entry of initiativeOrder) {
         const token = tokens.get(entry.token_id);
@@ -44,20 +113,37 @@ function renderInitiative() {
         row.classList.toggle('is-selected', entry.token_id === selectedTokenId);
         const imageCell = document.createElement('td');
         imageCell.className = 'initiative-image-cell';
+        const imageContent = document.createElement('div');
+        imageContent.className = 'initiative-image-content';
 
         const image = document.createElement('img');
         image.className = 'initiative-image';
         image.alt = 'Initiative participant';
         image.src = token.img.src;
-        imageCell.append(image);
+        imageContent.append(image);
+
+        if (showHealthIcons) {
+            const status = healthStatus(entry);
+            const healthIcon = document.createElement('span');
+            healthIcon.className = 'initiative-health-icon';
+            healthIcon.textContent = status.icon;
+            healthIcon.setAttribute('role', 'img');
+            healthIcon.setAttribute('aria-label', status.label);
+            healthIcon.title = status.label;
+            imageContent.append(healthIcon);
+        }
+
+        imageCell.append(imageContent);
         row.append(imageCell);
 
         if (gm_mode) {
             const valueCell = document.createElement('td');
             valueCell.className = 'initiative-value-cell';
+            valueCell.dataset.column = 'initiative';
 
             const value = document.createElement('input');
             value.className = 'initiative-value';
+            value.style.width = `calc(${initiativeDigits + 1}ch + 1em)`;
             value.type = 'number';
             value.min = '0';
             value.max = '255';
@@ -72,9 +158,11 @@ function renderInitiative() {
 
             const maxHpCell = document.createElement('td');
             maxHpCell.className = 'initiative-value-cell';
+            maxHpCell.dataset.column = 'max-hp';
 
             const maxHp = document.createElement('input');
             maxHp.className = 'initiative-value initiative-hp-value';
+            maxHp.style.width = `calc(${maxHpDigits + 1}ch + 1em)`;
             maxHp.type = 'number';
             maxHp.min = '0';
             maxHp.max = String(U32_MAX);
@@ -89,9 +177,11 @@ function renderInitiative() {
 
             const hpCell = document.createElement('td');
             hpCell.className = 'initiative-value-cell';
+            hpCell.dataset.column = 'hp';
 
             const hp = document.createElement('input');
             hp.className = 'initiative-value initiative-hp-value';
+            hp.style.width = `calc(${hpDigits + 1}ch + 1em)`;
             hp.type = 'number';
             hp.min = '0';
             hp.max = String(U32_MAX);
