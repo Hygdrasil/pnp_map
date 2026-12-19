@@ -21,6 +21,49 @@ pub struct Draw {
     pub mode: DrawMode,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Initiative {
+    pub image: String,
+    pub initiative: u8,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct InitiativeOrder(Vec<Initiative>);
+
+impl InitiativeOrder {
+    pub fn new() -> Self {
+        InitiativeOrder(Vec::new())
+    }
+
+    pub fn insert(&mut self, path: &str) {
+        if !self
+            .0
+            .iter()
+            .any(|path_initiative| path_initiative.image == path)
+        {
+            self.0.push(Initiative {
+                image: path.to_string(),
+                initiative: 0,
+            });
+
+            self.sort();
+        }
+    }
+
+    fn sort(&mut self) {
+        self.0.sort_by(|a, b| b.initiative.cmp(&a.initiative));
+    }
+
+    pub fn update(&mut self, initialitve: &Initiative) {
+        if let Some(existing) = self.0.iter_mut().find(|i| i.image == initialitve.image) {
+            existing.initiative = initialitve.initiative;
+        } else {
+            self.0.push(initialitve.clone());
+        }
+        self.sort();
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct MapState {
     pub tokens: Vec<Token>, // Stores token information
@@ -29,6 +72,7 @@ pub struct MapState {
     pub fog: Fog,
     pub fog_enabled: bool,
     pub draws: Vec<Draw>, // maybe a list would be better, but we will see how it performs with a vector first
+    pub initiative: InitiativeOrder,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -59,6 +103,7 @@ impl UnsyncedMaps {
                 std::fs::create_dir_all(player_dir).expect("Failed to create players directory");
             }
             let mut tokens = Vec::new();
+            let mut initiative = InitiativeOrder::new();
             let mut x = 0.0;
             for entry in std::fs::read_dir(player_dir)
                 .expect("Failed to read players directory")
@@ -91,7 +136,7 @@ impl UnsyncedMaps {
                 )
                 .expect("Failed to process default token image");
                 let token = Token {
-                    path,
+                    path: path.clone(),
                     id: Uuid::new_v4(),
                     x,
                     y: 0.0,
@@ -102,6 +147,7 @@ impl UnsyncedMaps {
                 };
                 x += 0.1;
                 tokens.push(token);
+                initiative.insert(&path);
             }
             maps.insert(
                 map_name.to_string(),
@@ -112,6 +158,7 @@ impl UnsyncedMaps {
                     fog: Fog::from_background(map_name, settings::FOG_RESOLUTION_REDUCTION, 200),
                     fog_enabled: true,
                     draws: Vec::new(),
+                    initiative: initiative,
                 },
             );
         }

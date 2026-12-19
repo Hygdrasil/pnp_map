@@ -31,7 +31,7 @@ mod tokens;
 
 use db::{load_maps_state, store_maps_state};
 use fog::{Area, Modification, Point};
-use maps::{Draw, UnsyncedMaps};
+use maps::{Draw, Initiative, InitiativeOrder, UnsyncedMaps};
 use tokens::Token;
 
 type Maps = Mutex<UnsyncedMaps>;
@@ -46,15 +46,16 @@ struct ImageResponse {
 
 #[derive(Serialize, Deserialize, Debug)]
 enum ClientUpdate {
-    Fog(bool),          // true = enabled, false = disabled
-    Background(String), // Path to background image
-    Token(Token),       // Updated token positions
+    Fog(bool),                   // true = enabled, false = disabled
+    Background(String),          // Path to background image
+    Token(Token),                // Updated token positions
     TokenMove(TokenMovePreview), // In-progress token movement, not persisted
-    Removed(String),    // Token ID of removed token
-    TokenSize(u32),     // Updated token size
-    GridState(bool),    // true = grid active, false = grid inactive
-    Draw(Draw),         // New drawing data
-    Shutdown,           // Signal to stop the client (e.g., on server shutdown)
+    Removed(String),             // Token ID of removed token
+    TokenSize(u32),              // Updated token size
+    GridState(bool),             // true = grid active, false = grid inactive
+    Draw(Draw),                  // New drawing data
+    Initiative(InitiativeOrder), // Updated initiative order
+    Shutdown,                    // Signal to stop the client (e.g., on server shutdown)
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -742,6 +743,44 @@ async fn drawing(
         .await
 }
 
+#[get("/initiative")]
+async fn initiative(
+    active_map: &State<ActiveMap>,
+    maps: &State<Maps>,
+) -> Result<Json<InitiativeOrder>, Status> {
+    let map_name = active_map.lock().await.clone();
+    maps.lock()
+        .await
+        .access(&map_name, |map_state| {
+            Ok(Json(map_state.initiative.clone()))
+        })
+        .await
+}
+
+#[rocket::post("/initiative", format = "json", data = "<initiative>")]
+async fn initiative_update(
+    initiative: Json<Initiative>,
+    active_map: &State<ActiveMap>,
+    maps: &State<Maps>,
+    client_broadcast: &State<ClientBroadcast>,
+) -> Result<(), Status> {
+    let map_name = active_map.lock().await.clone();
+    let initiative: InitiativeOrder = maps
+        .lock()
+        .await
+        .access_mut(&map_name, |map_state| {
+            map_state.initiative.update(&initiative);
+            map_state.initiative.clone()
+        })
+        .await;
+    let _ = client_broadcast.send(
+        serde_json::to_string(&ClientUpdate::Initiative(initiative))
+            .map_err(|_| Status::InternalServerError)?,
+    );
+
+    store_maps_state(maps).await;
+    Ok(())
+}
 async fn shutdown_signal(shutdown: rocket::Shutdown, client_broadcast: broadcast::Sender<String>) {
     rocket::tokio::signal::ctrl_c()
         .await
@@ -795,7 +834,9 @@ async fn main() -> Result<(), Box<rocket::Error>> {
                 select_map,
                 upload_map,
                 drawing_update,
-                drawing
+                drawing,
+                initiative,
+                initiative_update
             ],
         )
         .mount("/select_map", routes![map_selection])

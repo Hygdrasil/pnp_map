@@ -39,6 +39,11 @@ import {
     pruneExpiredTokenMoves,
 } from './token_moves.js';
 
+import {
+    setInitiative,
+    initiativeOrder
+} from './initiative.js';
+
 Promise.resolve(loadTokenSize());
 Promise.resolve(loadGridState());
 
@@ -78,6 +83,10 @@ async function handleMessage(event) {
     } else if (update.Shutdown !== undefined) {
         console.log("Server is shutting down...");
         exit(0);
+    } else if (update.Initiative !== undefined) {
+        // Handle initiative update here
+        console.log("Initiative update received: ", update.Initiative);
+        setInitiative(update.Initiative);
     } else {
         console.warn("Unknown update type: ", update);
     }
