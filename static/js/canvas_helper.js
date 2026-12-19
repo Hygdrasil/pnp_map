@@ -314,6 +314,20 @@ export function toAbsoluteCanvasPosition(relativePosition) {
     };
 }
 
+export function clampTokenPosition(relativePosition, tokenScale = 1) {
+    const halfTokenSize = getTokenSize() * Math.max(0, Number(tokenScale) || 0) / 2;
+    const clampAxis = (value, dimension) => {
+        const margin = Math.min(0.5, halfTokenSize / dimension);
+        const position = Number.isFinite(value) ? value : 0.5;
+        return Math.max(margin, Math.min(1 - margin, position));
+    };
+
+    return {
+        x: clampAxis(relativePosition.x, mapBounds.width),
+        y: clampAxis(relativePosition.y, mapBounds.height),
+    };
+}
+
 export function getGridCellAtPosition(relativePosition) {
     const gridPosition = getGridCoordinatesAtPosition(relativePosition);
     return {

@@ -211,13 +211,20 @@ export function refreshInitiative() {
 
 export function selectInitiativeToken(tokenId, expand = false) {
     selectedTokenId = tokenId;
+    let selectedRow = null;
 
     for (const row of tableBody.rows) {
-        row.classList.toggle('is-selected', row.dataset.tokenId === tokenId);
+        const isSelected = row.dataset.tokenId === tokenId;
+        row.classList.toggle('is-selected', isSelected);
+        if (isSelected) selectedRow = row;
     }
 
     if (expand && initiativeOrder.some(entry => entry.token_id === tokenId)) {
         setExpanded(true);
+    }
+
+    if (selectedRow && !widget.classList.contains('is-collapsed')) {
+        selectedRow.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
 }
 
