@@ -1,4 +1,5 @@
 import { gm_mode } from './user_elements.js';
+import { tokens } from './images.js';
 
 export let initiativeOrder = [];
 
@@ -6,37 +7,48 @@ const widget = document.getElementById('initiative-widget');
 const dragHandle = document.getElementById('initiative-widget-drag-handle');
 const toggleButton = document.getElementById('initiative-widget-toggle');
 const content = document.getElementById('initiative-widget-content');
+const tableHeader = document.getElementById('initiative-table-header');
 const tableBody = document.getElementById('initiative-table-body');
 const positionStorageKey = 'initiative-widget-position';
+const U32_MAX = 4_294_967_295;
 
 let initiativeVersion = 0;
 let activeDrag = null;
 let suppressToggleClick = false;
+let selectedTokenId = null;
 
 function normalizedOrder(order) {
     if (!Array.isArray(order)) return [];
 
     return order
-        .filter(item => item && typeof item.image === 'string')
+        .filter(item => item && typeof item.token_id === 'string')
         .map(item => ({
-            image: item.image,
+            token_id: item.token_id,
             initiative: Math.min(255, Math.max(0, Math.trunc(Number(item.initiative) || 0))),
+            max_hp: Math.min(U32_MAX, Math.max(0, Math.trunc(Number(item.max_hp) || 0))),
+            hp: Math.min(U32_MAX, Math.max(0, Math.trunc(Number(item.hp) || 0))),
         }))
         .sort((a, b) => b.initiative - a.initiative);
 }
 
 function renderInitiative() {
     tableBody.replaceChildren();
+    tableHeader.hidden = !gm_mode;
 
     for (const entry of initiativeOrder) {
+        const token = tokens.get(entry.token_id);
+        if (!token) continue;
+
         const row = document.createElement('tr');
+        row.dataset.tokenId = entry.token_id;
+        row.classList.toggle('is-selected', entry.token_id === selectedTokenId);
         const imageCell = document.createElement('td');
         imageCell.className = 'initiative-image-cell';
 
         const image = document.createElement('img');
         image.className = 'initiative-image';
         image.alt = 'Initiative participant';
-        image.src = `/${entry.image.replace(/^\/+/, '')}`;
+        image.src = token.img.src;
         imageCell.append(image);
         row.append(imageCell);
 
@@ -52,10 +64,45 @@ function renderInitiative() {
             value.step = '1';
             value.value = String(entry.initiative);
             value.setAttribute('aria-label', 'Initiative value');
-            value.addEventListener('change', () => updateInitiativeValue(entry.image, value));
+            value.title = 'Initiative';
+            value.addEventListener('change', () => updateInitiativeEntry(entry.token_id, value, 'initiative'));
 
             valueCell.append(value);
             row.append(valueCell);
+
+            const maxHpCell = document.createElement('td');
+            maxHpCell.className = 'initiative-value-cell';
+
+            const maxHp = document.createElement('input');
+            maxHp.className = 'initiative-value initiative-hp-value';
+            maxHp.type = 'number';
+            maxHp.min = '0';
+            maxHp.max = String(U32_MAX);
+            maxHp.step = '1';
+            maxHp.value = String(entry.max_hp);
+            maxHp.setAttribute('aria-label', 'Maximum hit points');
+            maxHp.title = 'Max HP';
+            maxHp.addEventListener('change', () => updateInitiativeEntry(entry.token_id, maxHp, 'max_hp'));
+
+            maxHpCell.append(maxHp);
+            row.append(maxHpCell);
+
+            const hpCell = document.createElement('td');
+            hpCell.className = 'initiative-value-cell';
+
+            const hp = document.createElement('input');
+            hp.className = 'initiative-value initiative-hp-value';
+            hp.type = 'number';
+            hp.min = '0';
+            hp.max = String(U32_MAX);
+            hp.step = '1';
+            hp.value = String(entry.hp);
+            hp.setAttribute('aria-label', 'Hit points');
+            hp.title = 'Hit points';
+            hp.addEventListener('change', () => updateInitiativeEntry(entry.token_id, hp, 'hp'));
+
+            hpCell.append(hp);
+            row.append(hpCell);
         }
 
         tableBody.append(row);
@@ -68,17 +115,36 @@ export function setInitiative(initiative) {
     renderInitiative();
 }
 
-async function updateInitiativeValue(image, input) {
+export function refreshInitiative() {
+    renderInitiative();
+}
+
+export function selectInitiativeToken(tokenId, expand = false) {
+    selectedTokenId = tokenId;
+
+    for (const row of tableBody.rows) {
+        row.classList.toggle('is-selected', row.dataset.tokenId === tokenId);
+    }
+
+    if (expand && initiativeOrder.some(entry => entry.token_id === tokenId)) {
+        setExpanded(true);
+    }
+}
+
+async function updateInitiativeEntry(tokenId, input, field) {
+    const maxValue = field === 'initiative' ? 255 : U32_MAX;
     const parsedValue = Number(input.value);
-    if (!Number.isInteger(parsedValue) || parsedValue < 0 || parsedValue > 255) {
-        const current = initiativeOrder.find(entry => entry.image === image);
-        input.value = String(current?.initiative ?? 0);
+    if (!Number.isInteger(parsedValue) || parsedValue < 0 || parsedValue > maxValue) {
+        const current = initiativeOrder.find(entry => entry.token_id === tokenId);
+        input.value = String(current?.[field] ?? 0);
         return;
     }
 
     const previousOrder = initiativeOrder;
-    const nextOrder = initiativeOrder.map(entry => entry.image === image
-        ? { ...entry, initiative: parsedValue }
+    const nextOrder = initiativeOrder.map(entry => entry.token_id === tokenId
+        ? (field === 'max_hp'
+            ? { ...entry, max_hp: parsedValue, hp: parsedValue }
+            : { ...entry, [field]: parsedValue })
         : entry);
     setInitiative(nextOrder);
 
@@ -86,11 +152,13 @@ async function updateInitiativeValue(image, input) {
         const response = await fetch('/api/initiative', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ image, initiative: parsedValue }),
+            body: JSON.stringify(field === 'max_hp'
+                ? { token_id: tokenId, max_hp: parsedValue, hp: parsedValue }
+                : { token_id: tokenId, [field]: parsedValue }),
         });
         if (!response.ok) throw new Error(response.statusText || `HTTP ${response.status}`);
     } catch (error) {
-        console.error('Failed to update initiative:', error);
+        console.error('Failed to update initiative entry:', error);
         setInitiative(previousOrder);
     }
 }

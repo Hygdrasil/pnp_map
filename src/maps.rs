@@ -23,8 +23,20 @@ pub struct Draw {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Initiative {
-    pub image: String,
+    pub token_id: Uuid,
     pub initiative: u8,
+    #[serde(default)]
+    pub max_hp: u32,
+    #[serde(default)]
+    pub hp: u32,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct InitiativeUpdate {
+    pub token_id: Uuid,
+    pub initiative: Option<u8>,
+    pub max_hp: Option<u32>,
+    pub hp: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -35,15 +47,13 @@ impl InitiativeOrder {
         InitiativeOrder(Vec::new())
     }
 
-    pub fn insert(&mut self, path: &str) {
-        if !self
-            .0
-            .iter()
-            .any(|path_initiative| path_initiative.image == path)
-        {
+    pub fn insert(&mut self, token_id: Uuid) {
+        if !self.0.iter().any(|entry| entry.token_id == token_id) {
             self.0.push(Initiative {
-                image: path.to_string(),
+                token_id,
                 initiative: 0,
+                max_hp: 0,
+                hp: 0,
             });
 
             self.sort();
@@ -54,17 +64,35 @@ impl InitiativeOrder {
         self.0.sort_by(|a, b| b.initiative.cmp(&a.initiative));
     }
 
-    pub fn update(&mut self, initialitve: &Initiative) {
-        if let Some(existing) = self.0.iter_mut().find(|i| i.image == initialitve.image) {
-            existing.initiative = initialitve.initiative;
+    pub fn update(&mut self, update: &InitiativeUpdate) {
+        if let Some(existing) = self
+            .0
+            .iter_mut()
+            .find(|entry| entry.token_id == update.token_id)
+        {
+            if let Some(initiative) = update.initiative {
+                existing.initiative = initiative;
+            }
+            if let Some(max_hp) = update.max_hp {
+                existing.max_hp = max_hp;
+                existing.hp = max_hp;
+            } else if let Some(hp) = update.hp {
+                existing.hp = hp;
+            }
         } else {
-            self.0.push(initialitve.clone());
+            let max_hp = update.max_hp.unwrap_or(0);
+            self.0.push(Initiative {
+                token_id: update.token_id,
+                initiative: update.initiative.unwrap_or(0),
+                max_hp,
+                hp: update.max_hp.or(update.hp).unwrap_or(0),
+            });
         }
         self.sort();
     }
 
-    pub fn remove(&mut self, image: &str) {
-        self.0.retain(|initiative| initiative.image != image);
+    pub fn remove(&mut self, token_id: Uuid) {
+        self.0.retain(|initiative| initiative.token_id != token_id);
     }
 }
 
@@ -149,9 +177,10 @@ impl UnsyncedMaps {
                     rotation: 0.0,
                     size: 1.0,
                 };
+                let token_id = token.id;
                 x += 0.1;
                 tokens.push(token);
-                initiative.insert(&path);
+                initiative.insert(token_id);
             }
             maps.insert(
                 map_name.to_string(),
