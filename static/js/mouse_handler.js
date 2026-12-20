@@ -14,8 +14,6 @@ import {
     drawToken,
     drawOverlay,
     stage,
-    overlayLayer,
-    canvas_container,
     currentZoom,
     panStageBy,
     drawTokenMoves,
@@ -397,8 +395,19 @@ async function releaseSelectedToken() {
 }
 
 function getMousePos(e) {
-    const pointerPos = overlayLayer.getRelativePointerPosition();
-    return toRelativeCanvasPosition(pointerPos);
+    return getMapPositionFromClientPoint(e.clientX, e.clientY);
+}
+
+function getMapPositionFromClientPoint(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return { x: -1, y: -1 };
+
+    const canvasPosition = {
+        x: (clientX - rect.left) * stage.width() / rect.width,
+        y: (clientY - rect.top) * stage.height() / rect.height,
+    };
+    const stagePosition = stage.getAbsoluteTransform().copy().invert().point(canvasPosition);
+    return toRelativeCanvasPosition(stagePosition);
 }
 
 
@@ -481,11 +490,8 @@ canvas.addEventListener('touchend', async (e) => {
         e.preventDefault();
         return;
     }
-    let position = {
-        x: e.changedTouches[0].clientX - canvas.getBoundingClientRect().left,
-        y: e.changedTouches[0].clientY - canvas.getBoundingClientRect().top
-    }
-    position = toRelativeCanvasPosition(position);
+    const touch = e.changedTouches[0];
+    const position = getMapPositionFromClientPoint(touch.clientX, touch.clientY);
 
     console.log('Touch end event detected.');
     if (await onTouchEnd(position)) {
@@ -538,8 +544,8 @@ canvas.addEventListener('drop', async (event) => {
 });
 
 function getTouchPos(e) {
-    const pointerPos = overlayLayer.getRelativePointerPosition();
-    return toRelativeCanvasPosition(pointerPos);
+    const touch = e.touches[0];
+    return getMapPositionFromClientPoint(touch.clientX, touch.clientY);
 }
 
 async function updateFogOfWar(area) {
