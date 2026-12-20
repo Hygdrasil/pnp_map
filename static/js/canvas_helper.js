@@ -33,6 +33,8 @@ import {
 } from './draw_helper.js';
 
 export const tokenGroups = new Map();
+const tokenPulses = new Map();
+let tokenPulseAnimation;
 
 // Zoom configuration
 const ZOOM_CONFIG = {
@@ -109,6 +111,22 @@ function setupKonva() {
     stage.add(overFogLayer);
     stage.add(movementLayer);
     stage.add(overlayLayer);
+
+    tokenPulseAnimation = new Konva.Animation((frame) => {
+        const time = frame.time / 1000;
+
+        for (const { node, baseSize } of tokenPulses.values()) {
+            const pulse = (Math.sin(time * Math.PI * 2 * 0.4) + 1) / 2;
+            const expansion = 4 + pulse * 8;
+
+            node.setAttrs({
+                radius: baseSize / 2 + expansion,
+                opacity: 0.25 + pulse * 0.65,
+                strokeWidth: 2 + pulse * 1.5,
+            });
+        }
+    }, [underFogLayer, overFogLayer]);
+    tokenPulseAnimation.start();
 
     setupZoomControls();
 }
@@ -515,6 +533,7 @@ export async function drawTokens() {
     underFogLayer.destroyChildren();
     overFogLayer.destroyChildren();
     tokenGroups.clear();
+    tokenPulses.clear();
     for (const token of tokens.values()) {
         if (token.hidden) {
             addTokenToLayer(token, underFogLayer);
@@ -605,14 +624,28 @@ function drawGrid() {
 function addTokenToLayer(token, layer) {
     const tokenSize = getTokenSize();
     if (token.img.complete) {
-        const tokenGroup = new Konva.Group();
+        const tokenGroup = new Konva.Group({ listening: true });
         const abs = { x: -tokenSize / 2, y: -tokenSize / 2 };
+        const pulseColor = token.hidden ? '#ff3030' : '#2196ff';
+        const pulse = new Konva.Circle({
+            radius: tokenSize / 2 + 8,
+            stroke: pulseColor,
+            strokeWidth: 3,
+            opacity: 0.8,
+            shadowColor: pulseColor,
+            shadowBlur: 12,
+            shadowOpacity: 0.8,
+            listening: false,
+        });
+        tokenGroup.add(pulse);
+
         const tokenImg = new Konva.Image({
             image: token.img,
             x: abs.x,
             y: abs.y,
             width: tokenSize,
             height: tokenSize,
+            listening: true,
         });
         tokenGroup.add(tokenImg);
 
@@ -630,7 +663,13 @@ function addTokenToLayer(token, layer) {
         tokenGroup.add(cross);
         layer.add(tokenGroup);
 
-        tokenGroups.set(token.id, { "group": tokenGroup, "layer": layer, "cross": cross });
+        tokenGroups.set(token.id, {
+            group: tokenGroup,
+            layer,
+            cross,
+            pulse,
+        });
+        tokenPulses.set(token.id, { node: pulse, baseSize: tokenSize });
         drawToken(token);
     } else {
         console.log('Image not loaded yet:', token.img.src);
@@ -646,6 +685,9 @@ export function drawToken(token) {
             tokenData.layer.draw();
             tokenData.layer = shouldBeInLayer;
         }
+        const pulseColor = token.hidden ? '#ff3030' : '#2196ff';
+        tokenData.pulse.stroke(pulseColor);
+        tokenData.pulse.shadowColor(pulseColor);
         tokenData.cross.visible(token.dead);
 
         if (token.size != tokenData.group.scaleX()) {
