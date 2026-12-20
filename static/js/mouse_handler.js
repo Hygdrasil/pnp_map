@@ -1,5 +1,6 @@
 let currentToken = null;
 let tokenPointerSamples = [];
+let movementPoints = [];
 export let defogStartPosition = null;
 export let lastMovePosition = null;
 export let tokenMovePath = [];
@@ -21,7 +22,6 @@ import {
 
 import {
     tokens,
-    postToken,
     postTokenMovePreview,
     addToken,
     handleTokenModification,
@@ -94,6 +94,7 @@ function cancelCurrentTokenMove() {
     currentToken = null;
     currentTokenMovePosition = null;
     tokenMovePath = [];
+    movementPoints = [];
     tokenPointerSamples = [];
     drawTokenMoves();
 }
@@ -143,6 +144,7 @@ function selectTokenAtPosition(position) {
             currentToken.isDragging = true;
             tokenMovePath = [getGridCellAtPosition({ x: currentToken.x, y: currentToken.y })];
             currentTokenMovePosition = { x: currentToken.x, y: currentToken.y };
+            movementPoints = [{ x: currentToken.x, y: currentToken.y }];
             tokenMovePreviewStarted = false;
             tokenPointerSamples = [{
                 position: getGridCoordinatesAtPosition(position),
@@ -154,6 +156,7 @@ function selectTokenAtPosition(position) {
     currentToken = null;
     currentTokenMovePosition = null;
     tokenMovePath = [];
+    movementPoints = [];
     tokenPointerSamples = [];
     return null;
 }
@@ -353,6 +356,17 @@ function moveSelectedToken(mousePosition) {
         currentTokenMovePosition = clampTokenPosition(mousePosition, currentToken.size);
         recordTokenPointerPosition(currentTokenMovePosition);
         appendTokenMovePathTo(getGridCellAtPosition(currentTokenMovePosition));
+        const last = movementPoints[movementPoints.length - 1];
+        const distance = Math.hypot(
+            currentTokenMovePosition.x - last.x,
+            currentTokenMovePosition.y - last.y
+        );
+        if (distance > 0.001) {
+            movementPoints.push({
+                x: currentTokenMovePosition.x,
+                y: currentTokenMovePosition.y,
+            });
+        }
         sendLocalTokenMovePreview();
         startTokenMoveHeartbeat();
         return true;
@@ -361,37 +375,70 @@ function moveSelectedToken(mousePosition) {
 }
 
 async function releaseSelectedToken() {
-    if (currentToken) {
-        const token = currentToken;
-        token.isDragging = false;
-        selectInitiativeToken(token.id);
-        stopTokenMoveHeartbeat();
-        const finalPosition = currentTokenMovePosition;
-        const finalPath = tokenMovePath;
-        if (currentTokenMovePosition) {
-            token.x = currentTokenMovePosition.x;
-            token.y = currentTokenMovePosition.y;
-            drawToken(token);
-        }
-        const finalPreview = tokenMovePreviewStarted
-            ? createLocalTokenMove(token.id, finalPosition, finalPath, false)
-            : null;
-        tokenMovePreviewStarted = false;
-        currentToken = null;
-        if (finalPreview) drawTokenMoves();
-        try {
-            await postToken(token);
-        } finally {
-            if (finalPreview) postTokenMovePreview(finalPreview);
-            currentTokenMovePosition = null;
-            tokenMovePath = [];
-            tokenPointerSamples = [];
-            drawTokenMoves();
-        }
-        return true;
+    if (!currentToken) return false;
+
+    const token = currentToken;
+    token.isDragging = false;
+    selectInitiativeToken(token.id);
+    stopTokenMoveHeartbeat();
+
+    const finalPosition = currentTokenMovePosition;
+    if (!finalPosition) {
+        cancelCurrentTokenMove();
+        return false;
     }
 
-    return false;
+    const path = [...movementPoints];
+    const last = path[path.length - 1];
+    if (!last || last.x !== finalPosition.x || last.y !== finalPosition.y) {
+        path.push(finalPosition);
+    }
+
+    currentToken = null;
+
+    try {
+        if (path.length < 2) return true;
+
+        // Keep the request within the server's 512 point limit while retaining
+        // both ends of a long sampled path.
+        const sampledPath = path.length <= 512
+            ? path
+            : Array.from({ length: 512 }, (_, index) =>
+                path[Math.round(index * (path.length - 1) / 511)]
+            );
+        const distance = sampledPath.slice(1).reduce((sum, point, index) => {
+            return sum + Math.hypot(
+                point.x - sampledPath[index].x,
+                point.y - sampledPath[index].y
+            );
+        }, 0);
+        const duration = Math.max(300, Math.min(5000, distance * 300));
+
+        const response = await fetch('/api/movement/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                token_id: token.id,
+                path: sampledPath,
+                duration_ms: Math.round(duration),
+            }),
+        });
+        if (!response.ok) throw new Error('Movement rejected by server');
+    } catch (error) {
+        console.error('Movement failed:', error);
+        drawToken(token);
+    } finally {
+        if (tokenMovePreviewStarted) {
+            sendLocalTokenMovePreview(false, token, finalPosition);
+        }
+        currentTokenMovePosition = null;
+        tokenMovePath = [];
+        movementPoints = [];
+        tokenPointerSamples = [];
+        drawTokenMoves();
+    }
+
+    return true;
 }
 
 function getMousePos(e) {

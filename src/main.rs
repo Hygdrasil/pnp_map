@@ -10,7 +10,9 @@ use rocket::http::{Header, Status};
 use rocket::tokio::fs;
 use rocket::tokio::sync::{Mutex, broadcast};
 use rocket_ws::{Channel, WebSocket};
+use std::collections::HashMap;
 use std::io::Cursor;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use image_hasher::HasherConfig;
 use rocket::fs::NamedFile;
@@ -36,6 +38,44 @@ use tokens::Token;
 
 type Maps = Mutex<UnsyncedMaps>;
 type ActiveMap = Mutex<String>;
+type ActiveMovements = Mutex<HashMap<String, ActiveMovement>>;
+type MovementSequences = Mutex<HashMap<String, u64>>;
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+struct MovementPoint {
+    x: f32,
+    y: f32,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+struct ActiveMovement {
+    movement_id: String,
+    sequence: u64,
+    token_id: String,
+    path: Vec<MovementPoint>,
+    start_at: u64,
+    duration_ms: u64,
+}
+
+#[derive(Deserialize)]
+struct StartMovementRequest {
+    token_id: String,
+    path: Vec<MovementPoint>,
+    duration_ms: u64,
+}
+
+#[derive(Deserialize)]
+struct CancelMovementRequest {
+    token_id: String,
+    movement_id: String,
+}
+
+fn unix_time_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
+}
 
 #[derive(Responder)]
 #[response(status = 200, content_type = "image/webp")]
@@ -57,6 +97,18 @@ enum ClientUpdate {
     Background(String),          // Path to background image
     Token(Token),                // Updated token positions
     TokenMove(TokenMovePreview), // In-progress token movement, not persisted
+    MovementStarted(ActiveMovement),
+    MovementCancelled {
+        movement_id: String,
+        token_id: String,
+        sequence: u64,
+        position: MovementPoint,
+    },
+    MovementCompleted {
+        movement_id: String,
+        token_id: String,
+        sequence: u64,
+    },
     Removed(String),             // Token ID of removed token
     TokenSize(u32),              // Updated token size
     GridState(bool),             // true = grid active, false = grid inactive
@@ -80,6 +132,190 @@ struct TokenMovePreview {
 struct TokenMoveCell {
     column: i32,
     row: i32,
+}
+
+fn interpolate_path(path: &[MovementPoint], progress: f32) -> MovementPoint {
+    if path.len() < 2 {
+        return path.first().cloned().unwrap_or(MovementPoint { x: 0.0, y: 0.0 });
+    }
+
+    let lengths: Vec<f32> = path
+        .windows(2)
+        .map(|pair| (pair[1].x - pair[0].x).hypot(pair[1].y - pair[0].y))
+        .collect();
+    let total: f32 = lengths.iter().sum();
+
+    if total <= 0.0 {
+        return path.last().unwrap().clone();
+    }
+
+    let mut distance = progress.clamp(0.0, 1.0) * total;
+    for (index, length) in lengths.iter().enumerate() {
+        if distance <= *length || index == lengths.len() - 1 {
+            let t = if *length <= 0.0 {
+                1.0
+            } else {
+                (distance / *length).clamp(0.0, 1.0)
+            };
+            return MovementPoint {
+                x: path[index].x + (path[index + 1].x - path[index].x) * t,
+                y: path[index].y + (path[index + 1].y - path[index].y) * t,
+            };
+        }
+        distance -= *length;
+    }
+
+    path.last().unwrap().clone()
+}
+
+#[get("/server_time")]
+fn server_time() -> Json<u64> {
+    Json(unix_time_ms())
+}
+
+#[post("/movement/start", format = "json", data = "<request>")]
+async fn start_movement(
+    request: Json<StartMovementRequest>,
+    active_map: &State<ActiveMap>,
+    maps: &State<Maps>,
+    movements: &State<ActiveMovements>,
+    sequences: &State<MovementSequences>,
+    client_broadcast: &State<ClientBroadcast>,
+) -> Result<(), Status> {
+    let request = request.into_inner();
+    if request.path.len() < 2
+        || request.path.len() > 512
+        || request.duration_ms < 100
+        || request.duration_ms > 30_000
+        || request.path.iter().any(|point| {
+            !point.x.is_finite()
+                || !point.y.is_finite()
+                || !(0.0..=1.0).contains(&point.x)
+                || !(0.0..=1.0).contains(&point.y)
+        })
+    {
+        return Err(Status::BadRequest);
+    }
+
+    // Both movement endpoints lock in this order to keep replacement and
+    // cancellation atomic for a token.
+    let mut active = movements.lock().await;
+    let map_name = active_map.lock().await.clone();
+    let mut maps_guard = maps.lock().await;
+    let (token, path) = maps_guard
+        .access_mut(&map_name, |map_state| {
+            let token = map_state
+                .tokens
+                .iter_mut()
+                .find(|token| token.id.to_string() == request.token_id)
+                .ok_or(Status::NotFound)?;
+
+            let mut path = request.path.clone();
+            path[0] = MovementPoint {
+                x: token.x,
+                y: token.y,
+            };
+            let final_position = path.last().unwrap();
+            token.x = final_position.x;
+            token.y = final_position.y;
+            Ok((token.clone(), path))
+        })
+        .await?;
+
+    let mut sequence_guard = sequences.lock().await;
+    let sequence = sequence_guard.entry(request.token_id.clone()).or_insert(0);
+    *sequence += 1;
+    let current_sequence = *sequence;
+    drop(sequence_guard);
+
+    let movement = ActiveMovement {
+        movement_id: Uuid::new_v4().to_string(),
+        sequence: current_sequence,
+        token_id: request.token_id.clone(),
+        path,
+        start_at: unix_time_ms() + 250,
+        duration_ms: request.duration_ms,
+    };
+    active.insert(request.token_id, movement.clone());
+
+    let token_message = serde_json::to_string(&ClientUpdate::Token(token))
+        .map_err(|_| Status::InternalServerError)?;
+    let movement_message = serde_json::to_string(&ClientUpdate::MovementStarted(movement))
+        .map_err(|_| Status::InternalServerError)?;
+    let _ = client_broadcast.send(token_message);
+    let _ = client_broadcast.send(movement_message);
+
+    drop(maps_guard);
+    drop(active);
+    store_maps_state(maps).await;
+    Ok(())
+}
+
+#[post("/movement/cancel", format = "json", data = "<request>")]
+async fn cancel_movement(
+    request: Json<CancelMovementRequest>,
+    active_map: &State<ActiveMap>,
+    maps: &State<Maps>,
+    movements: &State<ActiveMovements>,
+    sequences: &State<MovementSequences>,
+    client_broadcast: &State<ClientBroadcast>,
+) -> Result<(), Status> {
+    let request = request.into_inner();
+    let mut active = movements.lock().await;
+    let movement = active
+        .get(&request.token_id)
+        .filter(|movement| movement.movement_id == request.movement_id)
+        .cloned()
+        .ok_or(Status::Conflict)?;
+
+    let elapsed = unix_time_ms().saturating_sub(movement.start_at);
+    if elapsed >= movement.duration_ms {
+        active.remove(&request.token_id);
+        return Err(Status::Conflict);
+    }
+    let position = interpolate_path(
+        &movement.path,
+        elapsed as f32 / movement.duration_ms as f32,
+    );
+
+    let map_name = active_map.lock().await.clone();
+    let token = maps
+        .lock()
+        .await
+        .access_mut(&map_name, |map_state| {
+            let token = map_state
+                .tokens
+                .iter_mut()
+                .find(|token| token.id.to_string() == request.token_id)
+                .ok_or(Status::NotFound)?;
+            token.x = position.x;
+            token.y = position.y;
+            Ok(token.clone())
+        })
+        .await?;
+
+    active.remove(&request.token_id);
+    let mut sequence_guard = sequences.lock().await;
+    let sequence = sequence_guard.entry(request.token_id.clone()).or_insert(0);
+    *sequence += 1;
+    let sequence = *sequence;
+    drop(sequence_guard);
+
+    let token_message = serde_json::to_string(&ClientUpdate::Token(token))
+        .map_err(|_| Status::InternalServerError)?;
+    let cancelled_message = serde_json::to_string(&ClientUpdate::MovementCancelled {
+        movement_id: request.movement_id,
+        token_id: request.token_id,
+        sequence,
+        position,
+    })
+    .map_err(|_| Status::InternalServerError)?;
+    let _ = client_broadcast.send(token_message);
+    let _ = client_broadcast.send(cancelled_message);
+
+    drop(active);
+    store_maps_state(maps).await;
+    Ok(())
 }
 
 #[get("/")]
@@ -904,15 +1140,22 @@ async fn main() -> Result<(), Box<rocket::Error>> {
     }
     let maps: Maps = Mutex::new(loaded_maps);
     let active_map: ActiveMap = Mutex::new(String::from("image.png"));
+    let active_movements: ActiveMovements = Mutex::new(HashMap::new());
+    let movement_sequences: MovementSequences = Mutex::new(HashMap::new());
     let rocket = rocket::build()
         .manage(maps)
         .manage(active_map)
+        .manage(active_movements)
+        .manage(movement_sequences)
         .manage(client_broadcast)
         .mount("/", routes![index, gm, static_files, active_map, favicon])
         .mount(
             "/api",
             routes![
                 get_tokens,
+                server_time,
+                start_movement,
+                cancel_movement,
                 update_token_positions,
                 token_move_preview,
                 modify_token,
