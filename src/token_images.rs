@@ -12,7 +12,7 @@ const STRIPE_LENGTH: f32 = 12.0;
 const SOURCE_IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "webp", "bmp", "gif"];
 
 pub fn create_initiative_order_image(
-    ordered_tokens: &[Token],
+    ordered_tokens: &[String],
     background_color: Rgba<u8>,
     width: u32,
     height: u32,
@@ -24,7 +24,7 @@ pub fn create_initiative_order_image(
     let max_token_height = height.saturating_sub(48).max(1);
 
     for token in ordered_tokens {
-        let relative_path = Path::new(token.path.trim_start_matches('/'));
+        let relative_path = Path::new(token.trim_start_matches('/'));
         if relative_path.strip_prefix("images/token").is_err()
             || relative_path
                 .components()
@@ -32,7 +32,7 @@ pub fn create_initiative_order_image(
         {
             continue;
         }
-        if !seen_paths.insert(token.path.as_str()) {
+        if !seen_paths.insert(token.as_str()) {
             continue;
         }
 

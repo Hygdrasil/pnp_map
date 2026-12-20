@@ -796,7 +796,7 @@ async fn initiative_order_image(
                         .tokens
                         .iter()
                         .find(|token| token.id == entry.token_id)
-                        .cloned()
+                        .map(|token| token.path.clone())
                 })
                 .collect::<Vec<_>>()
         })
