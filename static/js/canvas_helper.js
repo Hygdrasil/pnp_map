@@ -32,9 +32,15 @@ import {
     drawAllDrawings,
 } from './draw_helper.js';
 
+import {
+    isTokenAnimating,
+} from './token_animation.js';
+
 export const tokenGroups = new Map();
 const tokenPulses = new Map();
-let tokenPulseAnimation;
+const TOKEN_PULSE_FRAME_INTERVAL = 1000 / 30;
+let tokenPulseFrame;
+let lastTokenPulseRender = 0;
 
 // Zoom configuration
 const ZOOM_CONFIG = {
@@ -73,7 +79,8 @@ export function resizeCanvas() {
     }
 }
 
-let backgroundLayer, fogLayer, underFogLayer, overFogLayer, movementLayer;
+let backgroundLayer, fogLayer, underFogPulseLayer, underFogLayer;
+let overFogPulseLayer, overFogLayer, movementLayer;
 export let overlayLayer;
 export let brushLayer;
 export let stage;
@@ -98,37 +105,57 @@ function setupKonva() {
         height: canvas_container.height,
     });
     backgroundLayer = new Konva.Layer();
+    underFogPulseLayer = new Konva.Layer({ listening: false });
     underFogLayer = new Konva.Layer();
     fogLayer = new Konva.Layer();
     brushLayer = new Konva.Layer();
+    overFogPulseLayer = new Konva.Layer({ listening: false });
     overFogLayer = new Konva.Layer();
     movementLayer = new Konva.Layer();
     overlayLayer = new Konva.Layer();
     stage.add(backgroundLayer);
+    stage.add(underFogPulseLayer);
     stage.add(underFogLayer);
     stage.add(fogLayer);
     stage.add(brushLayer);
+    stage.add(overFogPulseLayer);
     stage.add(overFogLayer);
     stage.add(movementLayer);
     stage.add(overlayLayer);
 
-    tokenPulseAnimation = new Konva.Animation((frame) => {
-        const time = frame.time / 1000;
-
-        for (const { node, baseSize } of tokenPulses.values()) {
-            const pulse = (Math.sin(time * Math.PI * 2 * 0.4) + 1) / 2;
-            const expansion = 4 + pulse * 8;
-
-            node.setAttrs({
-                radius: baseSize / 2 + expansion,
-                opacity: 0.25 + pulse * 0.65,
-                strokeWidth: 2 + pulse * 1.5,
-            });
-        }
-    }, [underFogLayer, overFogLayer]);
-    tokenPulseAnimation.start();
-
     setupZoomControls();
+}
+
+function startTokenPulseAnimation() {
+    if (tokenPulseFrame === undefined) {
+        tokenPulseFrame = requestAnimationFrame(animateTokenPulses);
+    }
+}
+
+function animateTokenPulses(timestamp) {
+    if (tokenPulses.size === 0) {
+        tokenPulseFrame = undefined;
+        return;
+    }
+
+    tokenPulseFrame = requestAnimationFrame(animateTokenPulses);
+    if (timestamp - lastTokenPulseRender < TOKEN_PULSE_FRAME_INTERVAL) return;
+
+    lastTokenPulseRender = timestamp;
+    const time = timestamp / 1000;
+    const pulse = (Math.sin(time * Math.PI * 2 * 0.4) + 1) / 2;
+    const expansion = 4 + pulse * 8;
+
+    for (const { node, baseSize } of tokenPulses.values()) {
+        node.setAttrs({
+            radius: baseSize / 2 + expansion,
+            opacity: 0.25 + pulse * 0.65,
+            strokeWidth: 2 + pulse * 1.5,
+        });
+    }
+
+    underFogPulseLayer.batchDraw();
+    overFogPulseLayer.batchDraw();
 }
 
 function setupZoomControls() {
@@ -530,7 +557,9 @@ export async function drawBackground() {
 }
 
 export async function drawTokens() {
+    underFogPulseLayer.destroyChildren();
     underFogLayer.destroyChildren();
+    overFogPulseLayer.destroyChildren();
     overFogLayer.destroyChildren();
     tokenGroups.clear();
     tokenPulses.clear();
@@ -628,6 +657,8 @@ function addTokenToLayer(token, layer) {
         const abs = { x: -tokenSize / 2, y: -tokenSize / 2 };
         const pulseColor = token.hidden ? '#ff3030' : '#2196ff';
         const pulse = new Konva.Circle({
+            x: 0,
+            y: 0,
             radius: tokenSize / 2 + 8,
             stroke: pulseColor,
             strokeWidth: 3,
@@ -636,8 +667,10 @@ function addTokenToLayer(token, layer) {
             shadowBlur: 12,
             shadowOpacity: 0.8,
             listening: false,
+            perfectDrawEnabled: false,
         });
-        tokenGroup.add(pulse);
+        const pulseLayer = token.hidden ? underFogPulseLayer : overFogPulseLayer;
+        pulseLayer.add(pulse);
 
         const tokenImg = new Konva.Image({
             image: token.img,
@@ -668,8 +701,10 @@ function addTokenToLayer(token, layer) {
             layer,
             cross,
             pulse,
+            pulseLayer,
         });
         tokenPulses.set(token.id, { node: pulse, baseSize: tokenSize });
+        startTokenPulseAnimation();
         drawToken(token);
     } else {
         console.log('Image not loaded yet:', token.img.src);
@@ -681,9 +716,17 @@ export function drawToken(token) {
     if (tokenData) {
         const shouldBeInLayer = token.hidden ? underFogLayer : overFogLayer;
         if (tokenData.layer !== shouldBeInLayer) {
+            const previousLayer = tokenData.layer;
             tokenData.group.moveTo(shouldBeInLayer);
-            tokenData.layer.draw();
             tokenData.layer = shouldBeInLayer;
+            previousLayer.batchDraw();
+        }
+        const shouldPulseBeInLayer = token.hidden ? underFogPulseLayer : overFogPulseLayer;
+        if (tokenData.pulseLayer !== shouldPulseBeInLayer) {
+            const previousPulseLayer = tokenData.pulseLayer;
+            tokenData.pulse.moveTo(shouldPulseBeInLayer);
+            tokenData.pulseLayer = shouldPulseBeInLayer;
+            previousPulseLayer.batchDraw();
         }
         const pulseColor = token.hidden ? '#ff3030' : '#2196ff';
         tokenData.pulse.stroke(pulseColor);
@@ -692,6 +735,7 @@ export function drawToken(token) {
 
         if (token.size != tokenData.group.scaleX()) {
             tokenData.group.scale({ x: token.size, y: token.size });
+            tokenData.pulse.scale({ x: token.size, y: token.size });
         }
 
         const tokenSize = getTokenSize();
@@ -699,11 +743,13 @@ export function drawToken(token) {
         if (token.rotation % 360 != tokenData.group.rotation()) {
             tokenData.group.rotation(token.rotation);
         }
-        let position = toAbsoluteCanvasPosition({ x: token.x, y: token.y });
-        position.x;
-        position.y;
-        tokenData.group.position(position);
-        tokenData.layer.draw();
+        if (!isTokenAnimating(token.id)) {
+            const position = toAbsoluteCanvasPosition({ x: token.x, y: token.y });
+            tokenData.group.position(position);
+            tokenData.pulse.position(position);
+        }
+        tokenData.layer.batchDraw();
+        tokenData.pulseLayer.batchDraw();
     } else {
         addTokenToLayer(token, token.hidden ? underFogLayer : overFogLayer);
     }

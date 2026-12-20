@@ -45,6 +45,13 @@ import {
     initializeInitiativeOverlay,
 } from './initiative.js';
 
+import {
+    startMovement,
+    cancelMovement,
+    synchronizeClock,
+    isTokenAnimating,
+} from './token_animation.js';
+
 Promise.resolve(loadTokenSize());
 Promise.resolve(loadGridState());
 
@@ -67,8 +74,14 @@ async function handleMessage(event) {
         const isNewToken = await updateToken(update.Token);
         if (isNewToken) refreshInitiative();
         const token = tokens.get(update.Token.id);
-        drawToken(token);
+        if (!isTokenAnimating(token.id)) drawToken(token);
         drawTokenMoves();
+    } else if (update.MovementStarted !== undefined) {
+        startMovement(update.MovementStarted);
+    } else if (update.MovementCancelled !== undefined) {
+        cancelMovement(update.MovementCancelled);
+    } else if (update.MovementCompleted !== undefined) {
+        console.log('Movement completed:', update.MovementCompleted);
     } else if (update.TokenMove !== undefined) {
         if (applyTokenMoveUpdate(update.TokenMove)) drawTokenMoves();
     } else if (update.Removed !== undefined) {
@@ -101,15 +114,26 @@ const connectWebSocket = () => {
 
     console.log("Connecting to WebSocket server at:", socketUrl);
     const socket = new WebSocket(socketUrl);
+    let messageQueue = Promise.resolve();
+    let clockSynchronization = Promise.resolve();
 
-    socket.onopen = function () {
+    socket.onopen = async function () {
         console.log("Connected to the WebSocket server.");
         setConnected(true);
+        clockSynchronization = synchronizeClock().catch(error => {
+            console.error('Clock synchronization failed:', error);
+        });
+        await clockSynchronization;
         socket.send("Hello, server!");
     };
 
     socket.onmessage = function (event) {
-        handleMessage(event);
+        messageQueue = messageQueue
+            .then(async () => {
+                await clockSynchronization;
+                await handleMessage(event);
+            })
+            .catch(error => console.error('Failed to handle server update:', error));
     };
 
     socket.onclose = function () {
