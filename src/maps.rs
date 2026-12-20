@@ -6,14 +6,20 @@ use uuid::Uuid;
 use crate::fog::Fog;
 use crate::settings;
 use crate::tokens::{InitiativeOrder, Stats, Token};
+#[cfg(test)]
+use ts_rs::TS;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 pub enum DrawMode {
     Brush,
     Erase,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 pub struct Draw {
     pub color: [u32; 3],
     pub width: u32,
@@ -22,10 +28,13 @@ pub struct Draw {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 pub struct MapState {
     pub tokens: Vec<Token>, // Stores token information
     pub token_size: u32,
     pub grid_active: bool,
+    #[cfg_attr(test, ts(type = "string"))]
     pub fog: Fog,
     pub fog_enabled: bool,
     pub draws: Vec<Draw>, // maybe a list would be better, but we will see how it performs with a vector first

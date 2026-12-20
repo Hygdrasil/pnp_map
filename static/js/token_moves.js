@@ -1,44 +1,41 @@
 function createMoverId() {
-    if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+    if (globalThis.crypto?.randomUUID)
+        return globalThis.crypto.randomUUID();
     return `mover-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
-
 export const localMoverId = createMoverId();
 export const activeTokenMoves = new Map();
-
 let localSequence = 0;
-
 export function createLocalTokenMove(tokenId, position, path, active) {
     const preview = {
         mover_id: localMoverId,
-        token_id: String(tokenId),
+        token_id: tokenId,
         x: position.x,
         y: position.y,
         path: path.map(cell => ({ column: cell.column, row: cell.row })),
         sequence: ++localSequence,
         active,
     };
-
     if (active) {
         activeTokenMoves.set(localMoverId, { ...preview, receivedAt: Date.now() });
-    } else {
+    }
+    else {
         activeTokenMoves.delete(localMoverId);
     }
     return preview;
 }
-
 export function applyTokenMoveUpdate(preview) {
     const current = activeTokenMoves.get(preview.mover_id);
-    if (current && current.sequence >= preview.sequence) return false;
-
+    if (current && current.sequence >= preview.sequence)
+        return false;
     if (preview.active) {
         activeTokenMoves.set(preview.mover_id, { ...preview, receivedAt: Date.now() });
-    } else {
+    }
+    else {
         activeTokenMoves.delete(preview.mover_id);
     }
     return true;
 }
-
 export function pruneExpiredTokenMoves(maxAgeMs = 1800) {
     const now = Date.now();
     let removed = false;

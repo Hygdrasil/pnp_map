@@ -1,7 +1,11 @@
 use serde::{Deserialize, Serialize};
+#[cfg(test)]
+use ts_rs::TS;
 use uuid::Uuid;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 pub struct Token {
     pub path: String,
     pub id: Uuid,
@@ -14,6 +18,8 @@ pub struct Token {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 pub struct Stats {
     #[serde(default)]
     pub max_hp: u32,
@@ -22,6 +28,8 @@ pub struct Stats {
 }
 
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 pub enum Modification {
     ToggleDead,
     ToggleHidden,
@@ -89,12 +97,16 @@ impl Token {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 pub struct Initiative {
     pub token_id: Uuid,
     pub initiative: u8,
 }
 
 #[derive(Deserialize, Clone, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 pub struct InitiativeUpdate {
     pub token_id: Uuid,
     pub initiative: Option<u8>,
@@ -103,6 +115,8 @@ pub struct InitiativeUpdate {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 pub struct InitiativeOrder(Vec<Initiative>);
 
 impl InitiativeOrder {

@@ -16,3 +16,6 @@ uuid = { version = "1", features = ["v4", "serde"] }
 image = "0.25"
 image_hasher = "3.0"
 include_dir = "0.7"
+
+[dev-dependencies]
+ts-rs = { version = "12", features = ["serde-compat", "uuid-impl"] }

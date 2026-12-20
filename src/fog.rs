@@ -1,15 +1,21 @@
 use image::{GenericImageView, Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+#[cfg(test)]
+use ts_rs::TS;
 use uuid::Uuid;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 pub struct Point {
     pub x: f32,
     pub y: f32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 pub struct Area {
     start: Point,
     end: Point,
