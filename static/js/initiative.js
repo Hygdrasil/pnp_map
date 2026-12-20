@@ -24,6 +24,7 @@ const initiativeColumns = {
     'max-hp': { label: 'Max HP', compactLabel: '' },
     hp: { label: 'HP', compactLabel: '' },
 };
+const tokenImageExtensions = ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'];
 const collapsedColumns = loadCollapsedColumns();
 
 let initiativeVersion = 0;
@@ -96,6 +97,28 @@ function healthStatus(entry) {
     return healthIcons[3];
 }
 
+function showOriginalTokenImage(image, processedUrl) {
+    const url = new URL(processedUrl, document.baseURI);
+    const processedPrefix = '/images/token/processed/';
+    if (!url.pathname.startsWith(processedPrefix) || !url.pathname.toLowerCase().endsWith('.png')) {
+        image.src = processedUrl;
+        return;
+    }
+
+    const originalBase = `/images/token/${url.pathname.slice(processedPrefix.length).replace(/\.png$/i, '')}`;
+    let extensionIndex = 0;
+    image.onerror = () => {
+        if (extensionIndex < tokenImageExtensions.length) {
+            image.src = `${originalBase}.${tokenImageExtensions[extensionIndex++]}`;
+            return;
+        }
+
+        image.onerror = null;
+        image.remove();
+    };
+    image.src = `${originalBase}.${tokenImageExtensions[extensionIndex++]}`;
+}
+
 function renderInitiative() {
     tableBody.replaceChildren();
     columnControls.hidden = !gm_mode;
@@ -119,7 +142,7 @@ function renderInitiative() {
         const image = document.createElement('img');
         image.className = 'initiative-image';
         image.alt = 'Initiative participant';
-        image.src = token.img.src;
+        showOriginalTokenImage(image, token.img.src);
         imageContent.append(image);
 
         if (showHealthIcons) {

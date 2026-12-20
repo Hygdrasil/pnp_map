@@ -44,6 +44,13 @@ struct ImageResponse {
     more: Header<'static>,
 }
 
+#[derive(Responder)]
+#[response(status = 200, content_type = "image/jpeg")]
+struct JpegImageResponse {
+    pixels: Vec<u8>,
+    more: Header<'static>,
+}
+
 #[derive(Serialize, Deserialize, Debug)]
 enum ClientUpdate {
     Fog(bool),                   // true = enabled, false = disabled
@@ -772,7 +779,7 @@ async fn initiative_order_image(
     background: String,
     active_map: &State<ActiveMap>,
     maps: &State<Maps>,
-) -> Result<ImageResponse, Status> {
+) -> Result<JpegImageResponse, Status> {
     let background_color = parse_css_rgb_color(&background)?;
     let map_name = active_map.lock().await.clone();
     if Path::new(&map_name)
@@ -810,14 +817,15 @@ async fn initiative_order_image(
         })?;
 
     let mut pixels = Vec::new();
-    image
-        .write_to(&mut Cursor::new(&mut pixels), image::ImageFormat::WebP)
+    image::DynamicImage::ImageRgba8(image)
+        .into_rgb8()
+        .write_to(&mut Cursor::new(&mut pixels), image::ImageFormat::Jpeg)
         .map_err(|error| {
             eprintln!("Failed to encode initiative image for {map_name}: {error}");
             Status::InternalServerError
         })?;
 
-    Ok(ImageResponse {
+    Ok(JpegImageResponse {
         pixels,
         more: Header::new("Cache-Control", "no-cache"),
     })

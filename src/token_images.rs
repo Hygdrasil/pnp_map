@@ -36,7 +36,19 @@ pub fn create_initiative_order_image(
             continue;
         }
 
-        let token_path = Path::new("static").join(relative_path);
+        let token_path = if relative_path.starts_with("images/token/processed") {
+            original_token_variant(relative_path).ok_or_else(|| {
+                image::ImageError::IoError(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!(
+                        "original token image not found for {}",
+                        relative_path.display()
+                    ),
+                ))
+            })?
+        } else {
+            Path::new("static").join(relative_path)
+        };
         let source = image::open(token_path)?.into_rgba8();
         let scale = (max_token_height as f64 / source.width() as f64)
             .min(max_token_height as f64 / source.height() as f64);
@@ -83,6 +95,23 @@ pub fn create_initiative_order_image(
     }
 
     Ok(output)
+}
+
+fn original_token_variant(relative_path: &Path) -> Option<PathBuf> {
+    let processed_relative_path =
+        relative_path.strip_prefix("images/token/processed").ok()?;
+    let original_stem = processed_relative_path.file_stem()?.to_str()?;
+    let original_parent = processed_relative_path
+        .parent()
+        .unwrap_or_else(|| Path::new(""));
+
+    SOURCE_IMAGE_EXTENSIONS.iter().find_map(|extension| {
+        let original_path = Path::new("static")
+            .join("images/token")
+            .join(original_parent)
+            .join(format!("{original_stem}.{extension}"));
+        original_path.is_file().then_some(original_path)
+    })
 }
 
 pub fn ensure_processed(source_path: &str) -> Result<String, Status> {
