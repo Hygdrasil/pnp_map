@@ -33,12 +33,6 @@ import {
 } from './draw_helper.js';
 
 export const tokenGroups = new Map();
-let highlightedTokenId = null;
-
-document.addEventListener('token-selection-changed', event => {
-    highlightedTokenId = event.detail?.tokenId ?? null;
-    highlightToken(highlightedTokenId);
-});
 
 // Zoom configuration
 const ZOOM_CONFIG = {
@@ -528,19 +522,7 @@ export async function drawTokens() {
             addTokenToLayer(token, overFogLayer);
         }
     }
-    highlightToken(highlightedTokenId);
     drawTokenMoves();
-}
-
-export function highlightToken(tokenId, color = '#22c55e') {
-    for (const [id, data] of tokenGroups) {
-        const selected = id === tokenId;
-        data.highlight.visible(selected);
-        if (selected) data.highlight.stroke(color);
-    }
-
-    underFogLayer?.batchDraw();
-    overFogLayer?.batchDraw();
 }
 
 let fogImage;
@@ -625,15 +607,6 @@ function addTokenToLayer(token, layer) {
     if (token.img.complete) {
         const tokenGroup = new Konva.Group();
         const abs = { x: -tokenSize / 2, y: -tokenSize / 2 };
-        const highlight = new Konva.Circle({
-            x: 0,
-            y: 0,
-            radius: tokenSize / 2 + 4,
-            stroke: '#22c55e',
-            strokeWidth: 3,
-            visible: false,
-            listening: false,
-        });
         const tokenImg = new Konva.Image({
             image: token.img,
             x: abs.x,
@@ -642,7 +615,6 @@ function addTokenToLayer(token, layer) {
             height: tokenSize,
         });
         tokenGroup.add(tokenImg);
-        tokenGroup.add(highlight);
 
         const cross = new Konva.Group();
         cross.add(new Konva.Line({
@@ -658,7 +630,7 @@ function addTokenToLayer(token, layer) {
         tokenGroup.add(cross);
         layer.add(tokenGroup);
 
-        tokenGroups.set(token.id, { "group": tokenGroup, "layer": layer, "cross": cross, "highlight": highlight });
+        tokenGroups.set(token.id, { "group": tokenGroup, "layer": layer, "cross": cross });
         drawToken(token);
     } else {
         console.log('Image not loaded yet:', token.img.src);
