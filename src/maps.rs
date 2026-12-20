@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::fog::Fog;
 use crate::settings;
-use crate::tokens::Token;
+use crate::tokens::{InitiativeOrder, Stats, Token};
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub enum DrawMode {
@@ -19,85 +19,6 @@ pub struct Draw {
     pub width: u32,
     pub points: Vec<[f32; 2]>,
     pub mode: DrawMode,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
-pub struct Initiative {
-    pub token_id: Uuid,
-    pub initiative: u8,
-    #[serde(default)]
-    pub max_hp: u32,
-    #[serde(default)]
-    pub hp: u32,
-}
-
-#[derive(Deserialize, Clone, Debug)]
-pub struct InitiativeUpdate {
-    pub token_id: Uuid,
-    pub initiative: Option<u8>,
-    pub max_hp: Option<u32>,
-    pub hp: Option<u32>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
-pub struct InitiativeOrder(Vec<Initiative>);
-
-impl InitiativeOrder {
-    pub fn new() -> Self {
-        InitiativeOrder(Vec::new())
-    }
-
-    pub fn as_slice(&self) -> &[Initiative] {
-        &self.0
-    }
-
-    pub fn insert(&mut self, token_id: Uuid) {
-        if !self.0.iter().any(|entry| entry.token_id == token_id) {
-            self.0.push(Initiative {
-                token_id,
-                initiative: 0,
-                max_hp: 0,
-                hp: 0,
-            });
-
-            self.sort();
-        }
-    }
-
-    fn sort(&mut self) {
-        self.0.sort_by(|a, b| b.initiative.cmp(&a.initiative));
-    }
-
-    pub fn update(&mut self, update: &InitiativeUpdate) {
-        if let Some(existing) = self
-            .0
-            .iter_mut()
-            .find(|entry| entry.token_id == update.token_id)
-        {
-            if let Some(initiative) = update.initiative {
-                existing.initiative = initiative;
-            }
-            if let Some(max_hp) = update.max_hp {
-                existing.max_hp = max_hp;
-                existing.hp = max_hp;
-            } else if let Some(hp) = update.hp {
-                existing.hp = hp;
-            }
-        } else {
-            let max_hp = update.max_hp.unwrap_or(0);
-            self.0.push(Initiative {
-                token_id: update.token_id,
-                initiative: update.initiative.unwrap_or(0),
-                max_hp,
-                hp: update.max_hp.or(update.hp).unwrap_or(0),
-            });
-        }
-        self.sort();
-    }
-
-    pub fn remove(&mut self, token_id: Uuid) {
-        self.0.retain(|initiative| initiative.token_id != token_id);
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -173,10 +94,10 @@ impl UnsyncedMaps {
                     id: Uuid::new_v4(),
                     x,
                     y: 0.0,
-                    dead: false,
                     hidden: false,
                     rotation: 0.0,
                     size: 1.0,
+                    stats: Stats::new(),
                 };
                 let token_id = token.id;
                 x += 0.1;

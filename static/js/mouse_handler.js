@@ -621,10 +621,10 @@ export async function updateToken(token) {
     if (existingToken) {
         existingToken.x = token.x;
         existingToken.y = token.y;
-        existingToken.dead = token.dead;
         existingToken.hidden = token.hidden;
         existingToken.rotation = token.rotation;
         existingToken.size = token.size;
+        existingToken.stats = token.stats;
         return false;
     } else {
         await addToken(token);

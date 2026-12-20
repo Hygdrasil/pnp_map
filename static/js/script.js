@@ -6,6 +6,7 @@ import {
     drawToken,
     drawTokens,
     drawTokenMoves,
+    setInitiativeTokenSelection,
 } from './canvas_helper.js';
 
 import {
@@ -42,6 +43,7 @@ import {
 import {
     setInitiative,
     refreshInitiative,
+    selectInitiativeToken,
     initializeInitiativeOverlay,
 } from './initiative.js';
 
@@ -102,6 +104,16 @@ async function handleMessage(event) {
         // Handle initiative update here
         console.log("Initiative update received: ", update.Initiative);
         setInitiative(update.Initiative);
+    } else if (update.InitiativeTokenSelected !== undefined) {
+        setInitiativeTokenSelection(update.InitiativeTokenSelected);
+        selectInitiativeToken(update.InitiativeTokenSelected);
+    } else if (update.Stats !== undefined) {
+        const token = tokens.get(update.Stats.token_id);
+        if (token) {
+            token.stats = update.Stats.stats;
+            if (!isTokenAnimating(token.id)) drawToken(token);
+            refreshInitiative();
+        }
     } else {
         console.warn("Unknown update type: ", update);
     }

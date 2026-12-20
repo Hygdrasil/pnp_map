@@ -8,7 +8,7 @@ import {
     tokens,
     background,
     fog,
-    addToken,
+    isDead,
 } from './images.js';
 
 import {
@@ -38,6 +38,7 @@ import {
 
 export const tokenGroups = new Map();
 const tokenPulses = new Map();
+let selectedInitiativeTokenId = null;
 const TOKEN_PULSE_FRAME_INTERVAL = 1000 / 30;
 let tokenPulseFrame;
 let lastTokenPulseRender = 0;
@@ -146,11 +147,12 @@ function animateTokenPulses(timestamp) {
     const pulse = (Math.sin(time * Math.PI * 2 * 0.4) + 1) / 2;
     const expansion = 4 + pulse * 8;
 
-    for (const { node, baseSize } of tokenPulses.values()) {
+    for (const [tokenId, { node, baseSize }] of tokenPulses) {
+        const isSelected = tokenId === selectedInitiativeTokenId;
         node.setAttrs({
-            radius: baseSize / 2 + expansion,
-            opacity: 0.25 + pulse * 0.65,
-            strokeWidth: 2 + pulse * 1.5,
+            radius: baseSize / 2 + (isSelected ? 6 + pulse * 12 : expansion),
+            opacity: isSelected ? 0.45 + pulse * 0.5 : 0.25 + pulse * 0.65,
+            strokeWidth: isSelected ? 3 + pulse * 2 : 2 + pulse * 1.5,
         });
     }
 
@@ -518,7 +520,7 @@ export function drawTokenMoves() {
             width: size,
             height: size,
         }));
-        if (token.dead) {
+        if (isDead(token)) {
             ghost.add(new Konva.Line({
                 points: [-size / 2, -size / 2, size / 2, size / 2],
                 stroke: '#8B4513',
@@ -650,12 +652,41 @@ function drawGrid() {
     }
 }
 
+function updateTokenPulse(token, tokenData) {
+    const isSelected = token.id === selectedInitiativeTokenId;
+    const shouldPulseBeInLayer = isSelected
+        ? overFogPulseLayer
+        : token.hidden ? underFogPulseLayer : overFogPulseLayer;
+    if (tokenData.pulseLayer !== shouldPulseBeInLayer) {
+        const previousPulseLayer = tokenData.pulseLayer;
+        tokenData.pulse.moveTo(shouldPulseBeInLayer);
+        tokenData.pulseLayer = shouldPulseBeInLayer;
+        previousPulseLayer.batchDraw();
+    }
+
+    const pulseColor = isSelected ? '#ffbe28' : token.hidden ? '#ff3030' : '#2196ff';
+    tokenData.pulse.stroke(pulseColor);
+    tokenData.pulse.shadowColor(pulseColor);
+}
+
+export function setInitiativeTokenSelection(tokenId) {
+    selectedInitiativeTokenId = tokenId;
+    for (const token of tokens.values()) {
+        const tokenData = tokenGroups.get(token.id);
+        if (!tokenData) continue;
+        updateTokenPulse(token, tokenData);
+        tokenData.pulseLayer.batchDraw();
+    }
+}
+
 function addTokenToLayer(token, layer) {
     const tokenSize = getTokenSize();
     if (token.img.complete) {
         const tokenGroup = new Konva.Group({ listening: true });
         const abs = { x: -tokenSize / 2, y: -tokenSize / 2 };
-        const pulseColor = token.hidden ? '#ff3030' : '#2196ff';
+        const pulseColor = token.id === selectedInitiativeTokenId
+            ? '#ffbe28'
+            : token.hidden ? '#ff3030' : '#2196ff';
         const pulse = new Konva.Circle({
             x: 0,
             y: 0,
@@ -703,6 +734,7 @@ function addTokenToLayer(token, layer) {
             pulse,
             pulseLayer,
         });
+        updateTokenPulse(token, tokenGroups.get(token.id));
         tokenPulses.set(token.id, { node: pulse, baseSize: tokenSize });
         startTokenPulseAnimation();
         drawToken(token);
@@ -721,17 +753,8 @@ export function drawToken(token) {
             tokenData.layer = shouldBeInLayer;
             previousLayer.batchDraw();
         }
-        const shouldPulseBeInLayer = token.hidden ? underFogPulseLayer : overFogPulseLayer;
-        if (tokenData.pulseLayer !== shouldPulseBeInLayer) {
-            const previousPulseLayer = tokenData.pulseLayer;
-            tokenData.pulse.moveTo(shouldPulseBeInLayer);
-            tokenData.pulseLayer = shouldPulseBeInLayer;
-            previousPulseLayer.batchDraw();
-        }
-        const pulseColor = token.hidden ? '#ff3030' : '#2196ff';
-        tokenData.pulse.stroke(pulseColor);
-        tokenData.pulse.shadowColor(pulseColor);
-        tokenData.cross.visible(token.dead);
+        updateTokenPulse(token, tokenData);
+        tokenData.cross.visible(isDead(token));
 
         if (token.size != tokenData.group.scaleX()) {
             tokenData.group.scale({ x: token.size, y: token.size });

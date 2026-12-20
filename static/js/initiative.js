@@ -79,18 +79,16 @@ function normalizedOrder(order) {
         .map(item => ({
             token_id: item.token_id,
             initiative: Math.min(255, Math.max(0, Math.trunc(Number(item.initiative) || 0))),
-            max_hp: Math.min(U32_MAX, Math.max(0, Math.trunc(Number(item.max_hp) || 0))),
-            hp: Math.min(U32_MAX, Math.max(0, Math.trunc(Number(item.hp) || 0))),
         }))
         .sort((a, b) => b.initiative - a.initiative);
 }
 
-function healthStatus(entry) {
-    if (entry.max_hp === 0) return { ...healthIcons[0], label: 'No maximum HP' };
-    if (entry.hp >= entry.max_hp) return healthIcons[0];
-    if (entry.hp === 0) return healthIcons[4];
+function healthStatus(stats) {
+    if (stats.max_hp === 0) return { ...healthIcons[0], label: 'No maximum HP' };
+    if (stats.hp >= stats.max_hp) return healthIcons[0];
+    if (stats.hp === 0) return healthIcons[4];
 
-    const healthRatio = entry.hp / entry.max_hp;
+    const healthRatio = stats.hp / stats.max_hp;
     if (healthRatio > 2 / 3) return healthIcons[1];
     if (healthRatio > 1 / 3) return healthIcons[2];
     return healthIcons[3];
@@ -99,14 +97,18 @@ function healthStatus(entry) {
 function renderInitiative() {
     tableBody.replaceChildren();
     columnControls.hidden = !gm_mode;
-    const showHealthIcons = !gm_mode && initiativeOrder.some(entry => entry.max_hp > 0);
+    const initiativeTokens = initiativeOrder
+        .map(entry => tokens.get(entry.token_id))
+        .filter(Boolean);
+    const showHealthIcons = !gm_mode && initiativeTokens.some(token => (token.stats?.max_hp ?? 0) > 0);
     const initiativeDigits = Math.max(1, ...initiativeOrder.map(entry => String(entry.initiative).length));
-    const maxHpDigits = Math.max(1, ...initiativeOrder.map(entry => String(entry.max_hp).length));
-    const hpDigits = Math.max(1, ...initiativeOrder.map(entry => String(entry.hp).length));
+    const maxHpDigits = Math.max(1, ...initiativeTokens.map(token => String(token.stats?.max_hp ?? 0).length));
+    const hpDigits = Math.max(1, ...initiativeTokens.map(token => String(token.stats?.hp ?? 0).length));
 
     for (const entry of initiativeOrder) {
         const token = tokens.get(entry.token_id);
         if (!token) continue;
+        const stats = token.stats ?? { max_hp: 0, hp: 0 };
 
         const row = document.createElement('tr');
         row.dataset.tokenId = entry.token_id;
@@ -123,7 +125,7 @@ function renderInitiative() {
         imageContent.append(image);
 
         if (showHealthIcons) {
-            const status = healthStatus(entry);
+            const status = healthStatus(stats);
             const healthIcon = document.createElement('span');
             healthIcon.className = 'initiative-health-icon';
             healthIcon.textContent = status.icon;
@@ -167,7 +169,7 @@ function renderInitiative() {
             maxHp.min = '0';
             maxHp.max = String(U32_MAX);
             maxHp.step = '1';
-            maxHp.value = String(entry.max_hp);
+            maxHp.value = String(stats.max_hp);
             maxHp.setAttribute('aria-label', 'Maximum hit points');
             maxHp.title = 'Max HP';
             maxHp.addEventListener('change', () => updateInitiativeEntry(entry.token_id, maxHp, 'max_hp'));
@@ -186,7 +188,7 @@ function renderInitiative() {
             hp.min = '0';
             hp.max = String(U32_MAX);
             hp.step = '1';
-            hp.value = String(entry.hp);
+            hp.value = String(stats.hp);
             hp.setAttribute('aria-label', 'Hit points');
             hp.title = 'Hit points';
             hp.addEventListener('change', () => updateInitiativeEntry(entry.token_id, hp, 'hp'));
@@ -201,8 +203,25 @@ function renderInitiative() {
 
 tableBody.addEventListener('click', event => {
     const row = event.target.closest('tr[data-token-id]');
-    if (row) selectInitiativeToken(row.dataset.tokenId);
+    if (!row) return;
+
+    const tokenId = row.dataset.tokenId;
+    selectInitiativeToken(tokenId);
+    if (gm_mode) broadcastInitiativeSelection(tokenId);
 });
+
+async function broadcastInitiativeSelection(tokenId) {
+    try {
+        const response = await fetch('/api/initiative/selection', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token_id: tokenId }),
+        });
+        if (!response.ok) throw new Error(response.statusText || `HTTP ${response.status}`);
+    } catch (error) {
+        console.error('Failed to broadcast initiative selection:', error);
+    }
+}
 
 export function setInitiative(initiative) {
     initiativeVersion += 1;
@@ -236,19 +255,29 @@ export function selectInitiativeToken(tokenId, expand = false) {
 async function updateInitiativeEntry(tokenId, input, field) {
     const maxValue = field === 'initiative' ? 255 : U32_MAX;
     const parsedValue = Number(input.value);
+    const token = tokens.get(tokenId);
+    const currentStats = token?.stats ?? { max_hp: 0, hp: 0 };
     if (!Number.isInteger(parsedValue) || parsedValue < 0 || parsedValue > maxValue) {
-        const current = initiativeOrder.find(entry => entry.token_id === tokenId);
-        input.value = String(current?.[field] ?? 0);
+        const currentOrderEntry = initiativeOrder.find(entry => entry.token_id === tokenId);
+        input.value = String(field === 'initiative'
+            ? currentOrderEntry?.initiative ?? 0
+            : currentStats[field] ?? 0);
         return;
     }
 
     const previousOrder = initiativeOrder;
-    const nextOrder = initiativeOrder.map(entry => entry.token_id === tokenId
-        ? (field === 'max_hp'
-            ? { ...entry, max_hp: parsedValue, hp: parsedValue }
-            : { ...entry, [field]: parsedValue })
-        : entry);
-    setInitiative(nextOrder);
+    const previousStats = { ...currentStats };
+    if (field === 'initiative') {
+        const nextOrder = initiativeOrder.map(entry => entry.token_id === tokenId
+            ? { ...entry, initiative: parsedValue }
+            : entry);
+        setInitiative(nextOrder);
+    } else if (token) {
+        token.stats = field === 'max_hp'
+            ? { ...currentStats, max_hp: parsedValue, hp: parsedValue }
+            : { ...currentStats, hp: parsedValue };
+        refreshInitiative();
+    }
 
     try {
         const response = await fetch('/api/initiative', {
@@ -260,8 +289,13 @@ async function updateInitiativeEntry(tokenId, input, field) {
         });
         if (!response.ok) throw new Error(response.statusText || `HTTP ${response.status}`);
     } catch (error) {
-        console.error('Failed to update initiative entry:', error);
-        setInitiative(previousOrder);
+        console.error('Failed to update initiative or token stats:', error);
+        if (field === 'initiative') {
+            setInitiative(previousOrder);
+        } else if (token) {
+            token.stats = previousStats;
+            refreshInitiative();
+        }
     }
 }
 
