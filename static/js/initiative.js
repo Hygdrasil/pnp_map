@@ -216,9 +216,6 @@ export function refreshInitiative() {
 
 export function selectInitiativeToken(tokenId, expand = false) {
     selectedTokenId = tokenId;
-    document.dispatchEvent(new CustomEvent('token-selection-changed', {
-        detail: { tokenId },
-    }));
     let selectedRow = null;
 
     for (const row of tableBody.rows) {
