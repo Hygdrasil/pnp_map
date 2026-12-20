@@ -76,13 +76,13 @@ export function addToken(token) {
                 path: token.path,
                 x: token.x,
                 y: token.y,
-                dead: token.dead,
                 hidden: token.hidden,
                 id: token.id,
                 isDragging: false,
                 img: tokenImage,
                 size: token.size,
-                rotation: token.rotation
+                rotation: token.rotation,
+                stats: token.stats
             });
             console.log('Loaded image for token:', token.id);
             resolve();
@@ -92,6 +92,10 @@ export function addToken(token) {
         };
         tokenImage.src = token.path;
     });
+}
+
+export function isDead(token) {
+    return token.stats.hp == 0 && token.stats.max_hp > 0;
 }
 
 export function tokenMouseUp(position) {
