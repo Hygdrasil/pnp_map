@@ -73,6 +73,7 @@ export function addToken(token) {
         tokenImage.onload = () => {
 
             tokens.set(token.id, {
+                path: token.path,
                 x: token.x,
                 y: token.y,
                 dead: token.dead,

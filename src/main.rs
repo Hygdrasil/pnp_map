@@ -99,14 +99,6 @@ async fn gm() -> Option<NamedFile> {
 #[rocket::get("/<path..>")]
 async fn static_files(path: PathBuf) -> Option<NamedFile> {
     println!("Serving static file: {:?}", path);
-    if let Some(token_path) = path
-        .to_str()
-        .filter(|path| path.starts_with("images/token/processed/"))
-    {
-        if let Err(error) = token_images::ensure_processed(token_path) {
-            eprintln!("Failed to prepare processed token {token_path}: {error}");
-        }
-    }
     NamedFile::open(Path::new("static").join(path)).await.ok()
 }
 
@@ -321,11 +313,11 @@ async fn upload_token(mut file: TempFile<'_>) -> Result<Json<Token>, Status> {
             .map_err(|_| Status::InternalServerError)?;
     }
 
-    let processed_path =
-        token_images::ensure_processed(hash_path.to_str().ok_or(Status::InternalServerError)?)?;
-
     let new_token = Token {
-        path: processed_path,
+        path: hash_path
+            .to_str()
+            .ok_or(Status::InternalServerError)?
+            .to_string(),
         id: Uuid::new_v4(),
         x: 0.0,
         y: 0.0,
@@ -346,7 +338,7 @@ async fn token_register(
     client_broadcast: &State<ClientBroadcast>,
 ) -> Result<(), Status> {
     let mut token = token.into_inner();
-    token.path = token_images::ensure_processed(&token.path)?;
+    token.path = token_images::validate_token_image_path(&token.path)?;
     let active_map = active_map.lock().await;
     let initiative = maps
         .lock()
@@ -904,9 +896,9 @@ async fn main() -> Result<(), Box<rocket::Error>> {
     let mut loaded_maps = load_maps_state().await;
     for map_state in loaded_maps.inner_mut().values_mut() {
         for token in &mut map_state.tokens {
-            match token_images::ensure_processed(&token.path) {
+            match token_images::validate_token_image_path(&token.path) {
                 Ok(path) => token.path = path,
-                Err(error) => eprintln!("Could not prepare token image {}: {error}", token.path),
+                Err(error) => eprintln!("Could not resolve token image {}: {error}", token.path),
             }
         }
     }
