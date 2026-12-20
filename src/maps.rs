@@ -165,14 +165,11 @@ impl UnsyncedMaps {
                     continue;
                 }
                 let source_path = Path::new("images/token/players").join(entry.file_name());
-                let path = crate::token_images::ensure_processed(
-                    source_path
-                        .to_str()
-                        .expect("Token source path should be valid UTF-8"),
-                )
-                .expect("Failed to process default token image");
                 let token = Token {
-                    path: path.clone(),
+                    path: source_path
+                        .to_str()
+                        .expect("Token source path should be valid UTF-8")
+                        .to_string(),
                     id: Uuid::new_v4(),
                     x,
                     y: 0.0,
