@@ -1,2 +1,1 @@
-
 pub const FOG_RESOLUTION_REDUCTION: u32 = 10;

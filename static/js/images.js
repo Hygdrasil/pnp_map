@@ -1,195 +1,149 @@
-import {
-    isHoveringToken
-} from './canvas_helper.js';
-
+import { getJson, getText, isToken, postJson } from './api.js';
+import { isHoveringToken } from './canvas_helper.js';
 export const tokens = new Map();
 export const background = new Image();
 export let fog = new Image();
-
 let pendingTokenMovePreview = null;
 let tokenMovePreviewTimer = null;
 let tokenMovePreviewInFlight = false;
 let lastTokenMovePreviewSentAt = 0;
-
 function scheduleTokenMovePreview(delayMs) {
-    if (tokenMovePreviewTimer !== null) return;
+    if (tokenMovePreviewTimer !== null)
+        return;
     tokenMovePreviewTimer = window.setTimeout(() => {
         tokenMovePreviewTimer = null;
-        if (tokenMovePreviewInFlight || !pendingTokenMovePreview) return;
-
-        const forceFlush = !pendingTokenMovePreview.active;
+        const preview = pendingTokenMovePreview;
+        if (tokenMovePreviewInFlight || preview === null)
+            return;
+        const forceFlush = !preview.active;
         const delay = Math.max(0, 80 - (Date.now() - lastTokenMovePreviewSentAt));
         if (!forceFlush && delay > 0) {
             scheduleTokenMovePreview(delay);
             return;
         }
-
-        const preview = pendingTokenMovePreview;
         pendingTokenMovePreview = null;
         tokenMovePreviewInFlight = true;
         lastTokenMovePreviewSentAt = Date.now();
-        fetch('/api/token_move_preview', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(preview),
-        }).then(response => {
-            if (!response.ok) {
-                console.error('Failed to send token movement preview:', response.statusText);
-            }
-        }).catch(error => {
-            console.error('Failed to send token movement preview:', error);
-        }).finally(() => {
+        void postJson('/api/token_move_preview', preview)
+            .catch(error => console.error('Failed to send token movement preview:', error))
+            .finally(() => {
             tokenMovePreviewInFlight = false;
-            if (pendingTokenMovePreview) scheduleTokenMovePreview(0);
+            if (pendingTokenMovePreview !== null)
+                scheduleTokenMovePreview(0);
         });
     }, delayMs);
 }
-
 export function postTokenMovePreview(preview) {
     pendingTokenMovePreview = preview;
     if (!preview.active && tokenMovePreviewTimer !== null) {
         window.clearTimeout(tokenMovePreviewTimer);
         tokenMovePreviewTimer = null;
     }
-    const delay = preview.active
-        ? Math.max(0, 80 - (Date.now() - lastTokenMovePreviewSentAt))
-        : 0;
+    const delay = preview.active ? Math.max(0, 80 - (Date.now() - lastTokenMovePreviewSentAt)) : 0;
     scheduleTokenMovePreview(delay);
 }
-
+function isTokenArray(value) {
+    return Array.isArray(value) && value.every(isToken);
+}
 export async function loadTokens() {
     tokens.clear();
-    const response = await fetch('/api/tokens');
-    const tokenData = await response.json();
-
-    const loadPromises = tokenData.map(data => addToken(data));
-    await Promise.all(loadPromises);
-    console.log('All token images loaded.');
+    const tokenData = await getJson('/api/tokens', isTokenArray);
+    const results = await Promise.allSettled(tokenData.map(addToken));
+    for (const result of results) {
+        if (result.status === 'rejected')
+            console.error('A token image failed to load:', result.reason);
+    }
+    console.log('Token image loading finished.');
 }
-
 export function addToken(token) {
     return new Promise((resolve, reject) => {
         const tokenImage = new Image();
         tokenImage.onload = () => {
-
-            tokens.set(token.id, {
-                path: token.path,
-                x: token.x,
-                y: token.y,
-                hidden: token.hidden,
-                id: token.id,
-                isDragging: false,
+            const tokenView = {
+                ...token,
                 img: tokenImage,
-                size: token.size,
-                rotation: token.rotation,
-                stats: token.stats
-            });
-            console.log('Loaded image for token:', token.id);
+                isDragging: false,
+            };
+            tokens.set(token.id, tokenView);
             resolve();
-        }
-        tokenImage.onerror = () => {
-            reject(new Error(`Failed to load image at ${token.path}`));
         };
+        tokenImage.onerror = () => reject(new Error(`Failed to load token image at ${token.path}`));
         tokenImage.src = token.path;
     });
 }
-
 export function isDead(token) {
-    return token.stats.hp == 0 && token.stats.max_hp > 0;
+    return token.stats.hp === 0 && token.stats.max_hp > 0;
 }
-
 export function tokenMouseUp(position) {
     const currentToken = [...tokens.values()].reverse().find(token => isHoveringToken(token, position));
-    if (currentToken) {
-        handleTokenModification(currentToken, document.querySelector('input[name="tokenAction"]:checked').value);
-    } else {
+    if (!currentToken) {
         console.warn('No token found at position:', position);
+        return;
     }
+    const selected = document.querySelector('input[name="tokenAction"]:checked');
+    const modification = selected?.value;
+    if (!isModification(modification)) {
+        console.error('No valid token modification is selected.');
+        return;
+    }
+    void handleTokenModification(currentToken, modification);
 }
-
-export async function handleTokenModification(token, mouseAction) {
-    if (!token) {
+function isModification(value) {
+    return value === 'ToggleDead'
+        || value === 'ToggleHidden'
+        || value === 'IncreaseSize'
+        || value === 'DecreaseSize'
+        || value === 'RotateCW'
+        || value === 'RotateCCW'
+        || value === 'Remove';
+}
+export async function handleTokenModification(token, modification) {
+    try {
+        await postJson(`/api/modify_token/${encodeURIComponent(token.id)}`, modification);
+        return true;
+    }
+    catch (error) {
+        console.error('Failed to modify token:', error);
         return false;
     }
-
-    const response = await fetch(`/api/modify_token/${token.id}`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(mouseAction)
-    });
-
-    if (!response.ok) {
-        console.error('Failed to modify token:', response.statusText);
-        return false;
-    }
-    return true;
 }
-
 export function removeToken(tokenId) {
     tokens.delete(tokenId);
 }
-
 export async function postToken(token) {
-    if (token) {
-        const updatedToken = {
-            x: token.x,
-            y: token.y
-        }
-        const response = await fetch('/api/token_position/' + token.id, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(updatedToken)
-        });
-
-        if (!response.ok) {
-            console.error('Failed to update token position:', response.statusText);
-        }
+    try {
+        await postJson(`/api/token_position/${encodeURIComponent(token.id)}`, { x: token.x, y: token.y });
+    }
+    catch (error) {
+        console.error('Failed to update token position:', error);
     }
 }
-
 export async function loadBackground() {
     try {
-        const response = await fetch('/images/active_map');
-        if (!response.ok) {
-            throw new Error('Network response was not ok');
-        }
-        const data = await response.text();
-        console.log('Active map data:', data);
-        await updateBackground(data);
-        return data;
-    } catch (error) {
-        console.error('There was a problem with the fetch operation:', error);
+        const mapName = await getText('/images/active_map');
+        await updateBackground(mapName);
+        return mapName;
+    }
+    catch (error) {
+        console.error('Failed to load map background:', error);
         return null;
     }
 }
-
-export async function updateBackground(src) {
-    background.src = "images/maps_resized/" + src;
-    let p = [new Promise((resolve, reject) => {
-        background.onload = () => {
-            resolve();
-        }
-        background.onerror = () => {
-            reject(new Error(`Failed to load background image`));
-        };
-    })];
-    await Promise.all(p);
-}
-
-export async function loadFogOfWar() {
-    fog = new Image();
-    fog.src = 'api/fog_of_war?' + escape(new Date()); // Prevent caching
-    let p = new Promise((resolve, reject) => {
-        fog.onload = () => {
-            resolve();
-        }
-        fog.onerror = () => {
-            reject(new Error(`Failed to load fog of war image`));
-        };
+export async function updateBackground(mapName) {
+    const loaded = new Promise((resolve, reject) => {
+        background.onload = () => resolve();
+        background.onerror = () => reject(new Error(`Failed to load map image: ${mapName}`));
     });
-    await Promise.all([p]);
+    background.src = `images/maps_resized/${encodeURIComponent(mapName)}`;
+    await loaded;
+}
+export async function loadFogOfWar() {
+    const image = new Image();
+    const loaded = new Promise((resolve, reject) => {
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error('Failed to load fog of war image'));
+    });
+    image.src = `/api/fog_of_war?${Date.now()}`;
+    await loaded;
+    fog = image;
 }

@@ -1,115 +1,137 @@
+import { getJson, isRecord, postJson } from './api.js';
+import { requireElement } from './dom.js';
 import { gm_mode } from './user_elements.js';
 import { tokens } from './images.js';
-
 export let initiativeOrder = [];
-
-const widget = document.getElementById('initiative-widget');
-const dragHandle = document.getElementById('initiative-widget-drag-handle');
-const toggleButton = document.getElementById('initiative-widget-toggle');
-const content = document.getElementById('initiative-widget-content');
-const columnControls = document.getElementById('initiative-column-controls');
-const tableBody = document.getElementById('initiative-table-body');
+const widget = requireElement('initiative-widget', HTMLElement);
+const dragHandle = requireElement('initiative-widget-drag-handle', HTMLElement);
+const toggleButton = requireElement('initiative-widget-toggle', HTMLButtonElement);
+const content = requireElement('initiative-widget-content', HTMLElement);
+const columnControls = requireElement('initiative-column-controls', HTMLElement);
+const tableBody = requireElement('initiative-table-body', HTMLTableSectionElement);
 const positionStorageKey = 'initiative-widget-position';
 const columnStorageKey = 'initiative-widget-collapsed-columns';
 const U32_MAX = 4_294_967_295;
-const healthIcons = [
-    { icon: '👑', label: 'Full health' },
-    { icon: '🛡️', label: 'High health' },
-    { icon: '⚔️', label: 'Wounded' },
-    { icon: '🩸', label: 'Low health' },
-    { icon: '☠️', label: 'Dead' },
-];
+const healthIcons = {
+    full: { icon: '👑', label: 'Full health' },
+    high: { icon: '🛡️', label: 'High health' },
+    wounded: { icon: '⚔️', label: 'Wounded' },
+    low: { icon: '🩸', label: 'Low health' },
+    dead: { icon: '☠️', label: 'Dead' },
+};
 const initiativeColumns = {
     initiative: { label: 'Initiative', compactLabel: '' },
     'max-hp': { label: 'Max HP', compactLabel: '' },
     hp: { label: 'HP', compactLabel: '' },
 };
+const initiativeColumnKeys = ['initiative', 'max-hp', 'hp'];
 const collapsedColumns = loadCollapsedColumns();
-
 let initiativeVersion = 0;
 let activeDrag = null;
 let suppressToggleClick = false;
 let selectedTokenId = null;
-
 function loadCollapsedColumns() {
     try {
-        const saved = JSON.parse(localStorage.getItem(columnStorageKey) || '{}');
-        return Object.fromEntries(Object.keys(initiativeColumns).map(column => [column, saved[column] === true]));
-    } catch (_) {
-        return Object.fromEntries(Object.keys(initiativeColumns).map(column => [column, false]));
+        const raw = localStorage.getItem(columnStorageKey);
+        if (raw === null)
+            return { initiative: false, 'max-hp': false, hp: false };
+        const value = JSON.parse(raw);
+        return {
+            initiative: isRecord(value) && value.initiative === true,
+            'max-hp': isRecord(value) && value['max-hp'] === true,
+            hp: isRecord(value) && value.hp === true,
+        };
+    }
+    catch (error) {
+        console.warn('Could not read collapsed initiative columns:', error);
+        return { initiative: false, 'max-hp': false, hp: false };
     }
 }
-
 function renderColumnVisibility() {
     const allCollapsed = Object.values(collapsedColumns).every(Boolean);
     widget.classList.toggle('all-columns-collapsed', gm_mode && allCollapsed);
-
-    for (const [column, { label, compactLabel }] of Object.entries(initiativeColumns)) {
+    const table = tableBody.closest('table');
+    if (!table)
+        throw new Error('Initiative table is missing');
+    for (const column of initiativeColumnKeys) {
+        const config = initiativeColumns[column];
         const collapsed = collapsedColumns[column];
-        tableBody.closest('table').classList.toggle(`is-column-collapsed-${column}`, collapsed);
-
+        table.classList.toggle(`is-column-collapsed-${column}`, collapsed);
         const button = columnControls.querySelector(`[data-column-toggle="${column}"]`);
+        if (!button)
+            continue;
         button.classList.toggle('is-collapsed', collapsed);
-        button.textContent = collapsed ? compactLabel : label;
+        button.textContent = collapsed ? config.compactLabel : config.label;
         button.setAttribute('aria-expanded', String(!collapsed));
-        button.setAttribute('aria-label', `${collapsed ? 'Expand' : 'Collapse'} ${label} column`);
-        button.title = `${collapsed ? 'Expand' : 'Collapse'} ${label} column`;
+        button.setAttribute('aria-label', `${collapsed ? 'Expand' : 'Collapse'} ${config.label} column`);
+        button.title = `${collapsed ? 'Expand' : 'Collapse'} ${config.label} column`;
     }
 }
-
 for (const button of columnControls.querySelectorAll('[data-column-toggle]')) {
     button.addEventListener('click', () => {
         const column = button.dataset.columnToggle;
+        if (column !== 'initiative' && column !== 'max-hp' && column !== 'hp')
+            return;
         collapsedColumns[column] = !collapsedColumns[column];
         renderColumnVisibility();
         try {
             localStorage.setItem(columnStorageKey, JSON.stringify(collapsedColumns));
-        } catch (error) {
+        }
+        catch (error) {
             console.warn('Could not save collapsed initiative columns:', error);
         }
     });
 }
 renderColumnVisibility();
-
+function isInitiativeOrder(value) {
+    if (!Array.isArray(value))
+        return false;
+    return value.every(item => isRecord(item)
+        && typeof item.token_id === 'string'
+        && typeof item.initiative === 'number'
+        && Number.isInteger(item.initiative)
+        && item.initiative >= 0
+        && item.initiative <= 255);
+}
 function normalizedOrder(order) {
-    if (!Array.isArray(order)) return [];
-
     return order
-        .filter(item => item && typeof item.token_id === 'string')
         .map(item => ({
-            token_id: item.token_id,
-            initiative: Math.min(255, Math.max(0, Math.trunc(Number(item.initiative) || 0))),
-        }))
-        .sort((a, b) => b.initiative - a.initiative);
+        token_id: item.token_id,
+        initiative: Math.min(255, Math.max(0, Math.trunc(item.initiative))),
+    }))
+        .sort((left, right) => right.initiative - left.initiative);
 }
-
 function healthStatus(stats) {
-    if (stats.max_hp === 0) return { ...healthIcons[0], label: 'No maximum HP' };
-    if (stats.hp >= stats.max_hp) return healthIcons[0];
-    if (stats.hp === 0) return healthIcons[4];
-
-    const healthRatio = stats.hp / stats.max_hp;
-    if (healthRatio > 2 / 3) return healthIcons[1];
-    if (healthRatio > 1 / 3) return healthIcons[2];
-    return healthIcons[3];
+    if (stats.max_hp === 0)
+        return { ...healthIcons.full, label: 'No maximum HP' };
+    if (stats.hp >= stats.max_hp)
+        return healthIcons.full;
+    if (stats.hp === 0)
+        return healthIcons.dead;
+    const ratio = stats.hp / stats.max_hp;
+    if (ratio > 2 / 3)
+        return healthIcons.high;
+    if (ratio > 1 / 3)
+        return healthIcons.wounded;
+    return healthIcons.low;
 }
-
 function renderInitiative() {
     tableBody.replaceChildren();
     columnControls.hidden = !gm_mode;
-    const initiativeTokens = initiativeOrder
-        .map(entry => tokens.get(entry.token_id))
-        .filter(Boolean);
-    const showHealthIcons = !gm_mode && initiativeTokens.some(token => (token.stats?.max_hp ?? 0) > 0);
-    const initiativeDigits = Math.max(1, ...initiativeOrder.map(entry => String(entry.initiative).length));
-    const maxHpDigits = Math.max(1, ...initiativeTokens.map(token => String(token.stats?.max_hp ?? 0).length));
-    const hpDigits = Math.max(1, ...initiativeTokens.map(token => String(token.stats?.hp ?? 0).length));
-
+    const initiativeTokens = [];
     for (const entry of initiativeOrder) {
         const token = tokens.get(entry.token_id);
-        if (!token) continue;
-        const stats = token.stats ?? { max_hp: 0, hp: 0 };
-
+        if (token)
+            initiativeTokens.push(token);
+    }
+    const showHealthIcons = !gm_mode && initiativeTokens.some(token => token.stats.max_hp > 0);
+    const initiativeDigits = Math.max(1, ...initiativeOrder.map(entry => String(entry.initiative).length));
+    const maxHpDigits = Math.max(1, ...initiativeTokens.map(token => String(token.stats.max_hp).length));
+    const hpDigits = Math.max(1, ...initiativeTokens.map(token => String(token.stats.hp).length));
+    for (const entry of initiativeOrder) {
+        const token = tokens.get(entry.token_id);
+        if (!token)
+            continue;
         const row = document.createElement('tr');
         row.dataset.tokenId = entry.token_id;
         row.classList.toggle('is-selected', entry.token_id === selectedTokenId);
@@ -117,188 +139,135 @@ function renderInitiative() {
         imageCell.className = 'initiative-image-cell';
         const imageContent = document.createElement('div');
         imageContent.className = 'initiative-image-content';
-
         const image = document.createElement('img');
         image.className = 'initiative-image';
         image.alt = 'Initiative participant';
         image.src = token.path;
         imageContent.append(image);
-
         if (showHealthIcons) {
-            const status = healthStatus(stats);
-            const healthIcon = document.createElement('span');
-            healthIcon.className = 'initiative-health-icon';
-            healthIcon.textContent = status.icon;
-            healthIcon.setAttribute('role', 'img');
-            healthIcon.setAttribute('aria-label', status.label);
-            healthIcon.title = status.label;
-            imageContent.append(healthIcon);
+            const status = healthStatus(token.stats);
+            const icon = document.createElement('span');
+            icon.className = 'initiative-health-icon';
+            icon.textContent = status.icon;
+            icon.setAttribute('role', 'img');
+            icon.setAttribute('aria-label', status.label);
+            icon.title = status.label;
+            imageContent.append(icon);
         }
-
         imageCell.append(imageContent);
         row.append(imageCell);
-
         if (gm_mode) {
-            const valueCell = document.createElement('td');
-            valueCell.className = 'initiative-value-cell';
-            valueCell.dataset.column = 'initiative';
-
-            const value = document.createElement('input');
-            value.className = 'initiative-value';
-            value.style.width = `calc(${initiativeDigits + 1}ch + 1em)`;
-            value.type = 'number';
-            value.min = '0';
-            value.max = '255';
-            value.step = '1';
-            value.value = String(entry.initiative);
-            value.setAttribute('aria-label', 'Initiative value');
-            value.title = 'Initiative';
-            value.addEventListener('change', () => updateInitiativeEntry(entry.token_id, value, 'initiative'));
-
-            valueCell.append(value);
-            row.append(valueCell);
-
-            const maxHpCell = document.createElement('td');
-            maxHpCell.className = 'initiative-value-cell';
-            maxHpCell.dataset.column = 'max-hp';
-
-            const maxHp = document.createElement('input');
-            maxHp.className = 'initiative-value initiative-hp-value';
-            maxHp.style.width = `calc(${maxHpDigits + 1}ch + 1em)`;
-            maxHp.type = 'number';
-            maxHp.min = '0';
-            maxHp.max = String(U32_MAX);
-            maxHp.step = '1';
-            maxHp.value = String(stats.max_hp);
-            maxHp.setAttribute('aria-label', 'Maximum hit points');
-            maxHp.title = 'Max HP';
-            maxHp.addEventListener('change', () => updateInitiativeEntry(entry.token_id, maxHp, 'max_hp'));
-
-            maxHpCell.append(maxHp);
-            row.append(maxHpCell);
-
-            const hpCell = document.createElement('td');
-            hpCell.className = 'initiative-value-cell';
-            hpCell.dataset.column = 'hp';
-
-            const hp = document.createElement('input');
-            hp.className = 'initiative-value initiative-hp-value';
-            hp.style.width = `calc(${hpDigits + 1}ch + 1em)`;
-            hp.type = 'number';
-            hp.min = '0';
-            hp.max = String(U32_MAX);
-            hp.step = '1';
-            hp.value = String(stats.hp);
-            hp.setAttribute('aria-label', 'Hit points');
-            hp.title = 'Hit points';
-            hp.addEventListener('change', () => updateInitiativeEntry(entry.token_id, hp, 'hp'));
-
-            hpCell.append(hp);
-            row.append(hpCell);
+            appendNumberInput(row, 'initiative', 'Initiative value', 'Initiative', entry.initiative, initiativeDigits, entry.token_id, 255);
+            appendNumberInput(row, 'max-hp', 'Maximum hit points', 'Max HP', token.stats.max_hp, maxHpDigits, entry.token_id, U32_MAX);
+            appendNumberInput(row, 'hp', 'Hit points', 'Hit points', token.stats.hp, hpDigits, entry.token_id, U32_MAX);
         }
-
         tableBody.append(row);
     }
 }
-
+function appendNumberInput(row, column, ariaLabel, title, currentValue, digits, tokenId, max) {
+    const cell = document.createElement('td');
+    cell.className = 'initiative-value-cell';
+    cell.dataset.column = column;
+    const input = document.createElement('input');
+    input.className = column === 'initiative' ? 'initiative-value' : 'initiative-value initiative-hp-value';
+    input.style.width = `calc(${digits + 1}ch + 1em)`;
+    input.type = 'number';
+    input.min = '0';
+    input.max = String(max);
+    input.step = '1';
+    input.value = String(currentValue);
+    input.setAttribute('aria-label', ariaLabel);
+    input.title = title;
+    const field = column === 'max-hp' ? 'max_hp' : column;
+    input.addEventListener('change', () => void updateInitiativeEntry(tokenId, input, field));
+    cell.append(input);
+    row.append(cell);
+}
 tableBody.addEventListener('click', event => {
+    if (!(event.target instanceof Element))
+        return;
     const row = event.target.closest('tr[data-token-id]');
-    if (!row) return;
-
-    const tokenId = row.dataset.tokenId;
+    const tokenId = row?.dataset.tokenId;
+    if (!tokenId)
+        return;
     selectInitiativeToken(tokenId);
-    if (gm_mode) broadcastInitiativeSelection(tokenId);
+    if (gm_mode)
+        void broadcastInitiativeSelection(tokenId);
 });
-
 async function broadcastInitiativeSelection(tokenId) {
     try {
-        const response = await fetch('/api/initiative/selection', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ token_id: tokenId }),
-        });
-        if (!response.ok) throw new Error(response.statusText || `HTTP ${response.status}`);
-    } catch (error) {
+        const selection = { token_id: tokenId };
+        await postJson('/api/initiative/selection', selection);
+    }
+    catch (error) {
         console.error('Failed to broadcast initiative selection:', error);
     }
 }
-
-export function setInitiative(initiative) {
+export function setInitiative(order) {
     initiativeVersion += 1;
-    initiativeOrder = normalizedOrder(initiative);
+    initiativeOrder = normalizedOrder(order);
     renderInitiative();
 }
-
 export function refreshInitiative() {
     renderInitiative();
 }
-
 export function selectInitiativeToken(tokenId, expand = false) {
     selectedTokenId = tokenId;
     let selectedRow = null;
-
     for (const row of tableBody.rows) {
         const isSelected = row.dataset.tokenId === tokenId;
         row.classList.toggle('is-selected', isSelected);
-        if (isSelected) selectedRow = row;
+        if (isSelected)
+            selectedRow = row;
     }
-
-    if (expand && initiativeOrder.some(entry => entry.token_id === tokenId)) {
+    if (expand && tokenId !== null && initiativeOrder.some(entry => entry.token_id === tokenId))
         setExpanded(true);
-    }
-
     if (selectedRow && !widget.classList.contains('is-collapsed')) {
         selectedRow.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
 }
-
 async function updateInitiativeEntry(tokenId, input, field) {
-    const maxValue = field === 'initiative' ? 255 : U32_MAX;
+    const maximum = field === 'initiative' ? 255 : U32_MAX;
     const parsedValue = Number(input.value);
     const token = tokens.get(tokenId);
-    const currentStats = token?.stats ?? { max_hp: 0, hp: 0 };
-    if (!Number.isInteger(parsedValue) || parsedValue < 0 || parsedValue > maxValue) {
-        const currentOrderEntry = initiativeOrder.find(entry => entry.token_id === tokenId);
-        input.value = String(field === 'initiative'
-            ? currentOrderEntry?.initiative ?? 0
-            : currentStats[field] ?? 0);
+    const orderEntry = initiativeOrder.find(entry => entry.token_id === tokenId);
+    const currentValue = field === 'initiative' ? orderEntry?.initiative ?? 0 : token?.stats[field] ?? 0;
+    if (!Number.isInteger(parsedValue) || parsedValue < 0 || parsedValue > maximum) {
+        input.value = String(currentValue);
         return;
     }
-
     const previousOrder = initiativeOrder;
-    const previousStats = { ...currentStats };
+    const previousStats = token ? { ...token.stats } : null;
     if (field === 'initiative') {
-        const nextOrder = initiativeOrder.map(entry => entry.token_id === tokenId
+        setInitiative(initiativeOrder.map(entry => entry.token_id === tokenId
             ? { ...entry, initiative: parsedValue }
-            : entry);
-        setInitiative(nextOrder);
-    } else if (token) {
+            : entry));
+    }
+    else if (token) {
         token.stats = field === 'max_hp'
-            ? { ...currentStats, max_hp: parsedValue, hp: parsedValue }
-            : { ...currentStats, hp: parsedValue };
+            ? { ...token.stats, max_hp: parsedValue, hp: parsedValue }
+            : { ...token.stats, hp: parsedValue };
         refreshInitiative();
     }
-
+    const update = field === 'initiative'
+        ? { token_id: tokenId, initiative: parsedValue, max_hp: null, hp: null }
+        : field === 'max_hp'
+            ? { token_id: tokenId, initiative: null, max_hp: parsedValue, hp: parsedValue }
+            : { token_id: tokenId, initiative: null, max_hp: null, hp: parsedValue };
     try {
-        const response = await fetch('/api/initiative', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(field === 'max_hp'
-                ? { token_id: tokenId, max_hp: parsedValue, hp: parsedValue }
-                : { token_id: tokenId, [field]: parsedValue }),
-        });
-        if (!response.ok) throw new Error(response.statusText || `HTTP ${response.status}`);
-    } catch (error) {
+        await postJson('/api/initiative', update);
+    }
+    catch (error) {
         console.error('Failed to update initiative or token stats:', error);
         if (field === 'initiative') {
             setInitiative(previousOrder);
-        } else if (token) {
+        }
+        else if (token && previousStats) {
             token.stats = previousStats;
             refreshInitiative();
         }
     }
 }
-
 function setExpanded(expanded) {
     widget.classList.toggle('is-collapsed', !expanded);
     content.hidden = !expanded;
@@ -307,7 +276,6 @@ function setExpanded(expanded) {
     toggleButton.title = expanded ? 'Close initiative order' : 'Open initiative order';
     clampWidgetToViewport(true);
 }
-
 function clampWidgetToViewport(save = false) {
     const bounds = widget.getBoundingClientRect();
     const currentLeft = Number.parseFloat(widget.style.left) || bounds.left;
@@ -316,38 +284,41 @@ function clampWidgetToViewport(save = false) {
     const maxTop = Math.max(0, window.innerHeight - bounds.height);
     const left = Math.min(maxLeft, Math.max(0, currentLeft));
     const top = Math.min(maxTop, Math.max(0, currentTop));
-
     widget.style.left = `${left}px`;
     widget.style.top = `${top}px`;
     widget.style.right = 'auto';
     widget.style.bottom = 'auto';
-
-    if (save) savePosition(left, top);
+    if (save)
+        savePosition(left, top);
 }
-
 function savePosition(left, top) {
     try {
         localStorage.setItem(positionStorageKey, JSON.stringify({ left, top }));
-    } catch (error) {
+    }
+    catch (error) {
         console.warn('Could not save initiative panel position:', error);
     }
 }
-
 function restorePosition() {
     try {
-        const stored = JSON.parse(localStorage.getItem(positionStorageKey) || 'null');
-        if (Number.isFinite(stored?.left) && Number.isFinite(stored?.top)) {
-            widget.style.left = `${stored.left}px`;
-            widget.style.top = `${stored.top}px`;
+        const raw = localStorage.getItem(positionStorageKey);
+        if (!raw)
+            return;
+        const value = JSON.parse(raw);
+        if (isRecord(value) && typeof value.left === 'number' && Number.isFinite(value.left)
+            && typeof value.top === 'number' && Number.isFinite(value.top)) {
+            const position = { left: value.left, top: value.top };
+            widget.style.left = `${position.left}px`;
+            widget.style.top = `${position.top}px`;
         }
-    } catch (error) {
+    }
+    catch (error) {
         console.warn('Could not restore initiative panel position:', error);
     }
 }
-
 function beginDrag(event) {
-    if (event.button !== undefined && event.button !== 0) return;
-
+    if (event.button !== 0)
+        return;
     const bounds = widget.getBoundingClientRect();
     activeDrag = {
         pointerId: event.pointerId,
@@ -357,40 +328,41 @@ function beginDrag(event) {
         startTop: bounds.top,
         moved: false,
     };
-
     const captureTarget = event.target instanceof Element
-        ? (event.target.closest('button') || dragHandle)
+        ? event.target.closest('button') ?? dragHandle
         : dragHandle;
     try {
         captureTarget.setPointerCapture(event.pointerId);
-    } catch (_) {
-        // Pointer capture is optional; the header still handles normal mouse movement.
+    }
+    catch (error) {
+        console.debug('Pointer capture was unavailable for initiative panel:', error);
     }
 }
-
 function moveWidget(event) {
-    if (!activeDrag || event.pointerId !== activeDrag.pointerId) return;
-
-    const deltaX = event.clientX - activeDrag.startX;
-    const deltaY = event.clientY - activeDrag.startY;
-    if (!activeDrag.moved && Math.hypot(deltaX, deltaY) < 5) return;
-    activeDrag.moved = true;
-
+    const drag = activeDrag;
+    if (!drag || event.pointerId !== drag.pointerId)
+        return;
+    const deltaX = event.clientX - drag.startX;
+    const deltaY = event.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(deltaX, deltaY) < 5)
+        return;
+    drag.moved = true;
     const bounds = widget.getBoundingClientRect();
     const maxLeft = Math.max(0, window.innerWidth - bounds.width);
     const maxTop = Math.max(0, window.innerHeight - bounds.height);
-    const left = Math.min(maxLeft, Math.max(0, activeDrag.startLeft + deltaX));
-    const top = Math.min(maxTop, Math.max(0, activeDrag.startTop + deltaY));
+    const left = Math.min(maxLeft, Math.max(0, drag.startLeft + deltaX));
+    const top = Math.min(maxTop, Math.max(0, drag.startTop + deltaY));
     widget.style.left = `${left}px`;
     widget.style.top = `${top}px`;
     widget.style.right = 'auto';
     widget.style.bottom = 'auto';
     event.preventDefault();
 }
-
 function endDrag(event) {
-    if (!activeDrag || event.pointerId !== activeDrag.pointerId) return;
-    if (activeDrag.moved) {
+    const drag = activeDrag;
+    if (!drag || event.pointerId !== drag.pointerId)
+        return;
+    if (drag.moved) {
         const bounds = widget.getBoundingClientRect();
         savePosition(bounds.left, bounds.top);
         suppressToggleClick = true;
@@ -398,14 +370,10 @@ function endDrag(event) {
     }
     activeDrag = null;
 }
-
 export async function initializeInitiativeOverlay() {
-    if (!widget) return;
-
     restorePosition();
     clampWidgetToViewport();
     renderInitiative();
-
     toggleButton.addEventListener('click', event => {
         if (suppressToggleClick) {
             event.preventDefault();
@@ -418,14 +386,13 @@ export async function initializeInitiativeOverlay() {
     dragHandle.addEventListener('pointerup', endDrag);
     dragHandle.addEventListener('pointercancel', endDrag);
     window.addEventListener('resize', () => clampWidgetToViewport(true));
-
     const versionWhenFetchStarted = initiativeVersion;
     try {
-        const response = await fetch('/api/initiative');
-        if (!response.ok) throw new Error(response.statusText || `HTTP ${response.status}`);
-        const initiative = await response.json();
-        if (versionWhenFetchStarted === initiativeVersion) setInitiative(initiative);
-    } catch (error) {
+        const initiative = await getJson('/api/initiative', isInitiativeOrder);
+        if (versionWhenFetchStarted === initiativeVersion)
+            setInitiative(initiative);
+    }
+    catch (error) {
         console.error('Failed to load initiative order:', error);
     }
 }

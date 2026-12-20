@@ -1,118 +1,83 @@
+import { isBooleanValue, isNumberValue, getJson, postJson } from './api.js';
+import { requireElement } from './dom.js';
 import { drawAll, drawBackground, mapBounds } from './canvas_helper.js';
-
 export let fogEnabled = false;
 export let isGridView = false;
-const tokenSizeSlider = document.getElementById('tokenSize');
-
+const tokenSizeSlider = requireElement('tokenSize', HTMLInputElement);
+const gridToggle = requireElement('gridToggle', HTMLButtonElement);
+const fogToggler = requireElement('fogger', HTMLButtonElement);
+const refogger = requireElement('refogger', HTMLButtonElement);
 export const gm_mode = window.location.pathname.includes('/gm');
 if (!gm_mode) {
-    const elements = document.getElementsByClassName('gm-only');
-    for (let element of elements) {
-        element.style.display = 'none';
+    for (const element of document.getElementsByClassName('gm-only')) {
+        if (element instanceof HTMLElement)
+            element.style.display = 'none';
     }
 }
-
 export function getTokenSize() {
-    const sliderValue = parseInt(tokenSizeSlider.max) - parseInt(tokenSizeSlider.value)
-    return mapBounds.width / sliderValue
+    const subdivisions = Number.parseInt(tokenSizeSlider.max, 10) - Number.parseInt(tokenSizeSlider.value, 10);
+    return subdivisions > 0 ? mapBounds.width / subdivisions : mapBounds.width;
 }
-
 export function setTokenSize(size) {
-    tokenSizeSlider.value = size;
+    tokenSizeSlider.value = String(size);
 }
-
 export async function loadTokenSize() {
-    const response = await fetch('/api/token_size');
-    const size = await response.json();
-    tokenSizeSlider.value = size;
+    const size = await getJson('/api/token_size', isNumberValue);
+    setTokenSize(size);
 }
-
-tokenSizeSlider.addEventListener('input', async (event) => {
-    const newSize = event.target.value;
-    const response = await fetch('/api/token_size', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(parseInt(newSize))
+tokenSizeSlider.addEventListener('input', event => {
+    if (!(event.currentTarget instanceof HTMLInputElement))
+        return;
+    const size = Number.parseInt(event.currentTarget.value, 10);
+    if (!Number.isInteger(size))
+        return;
+    void postJson('/api/token_size', size).catch(error => {
+        console.error('Failed to set token size:', error);
     });
-
-    if (!response.ok) {
-        console.error('Failed to set token size:', response.statusText);
-    }
-    drawAll(); // Redraw the token with the new size
+    drawAll();
 });
-
-export function setGridView(val) {
-    isGridView = val;
-    if (isGridView) {
-        gridToggle.classList.add('active');
-    } else {
-        gridToggle.classList.remove('active');
-    }
+export function setGridView(enabled) {
+    isGridView = enabled;
+    gridToggle.classList.toggle('active', enabled);
 }
-
 export async function loadGridState() {
-    const response = await fetch('/api/grid_state');
-    const state = await response.json();
-    setGridView(state);
+    setGridView(await getJson('/api/grid_state', isBooleanValue));
 }
-
-const gridToggle = document.getElementById('gridToggle');
-gridToggle.addEventListener('click', function () {
-    setGridView(!isGridView);
-    fetch('/api/grid_state', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(isGridView)
+gridToggle.addEventListener('click', () => {
+    const enabled = !isGridView;
+    setGridView(enabled);
+    void postJson('/api/grid_state', enabled).catch(error => {
+        console.error('Failed to save grid state:', error);
     });
-    drawBackground();
+    void drawBackground();
 });
-
-const fogToggler = document.getElementById('fogger');
 export async function loadFogToggler() {
     try {
-        const response = await fetch('/api/fog_of_war_enabled');
-        const enabled = await response.json();
-
-        console.log('Fog of war enabled status:', enabled);
-        await updateFog(enabled);
-    } catch (error) {
-        console.error('Error fetching fog of war status:', error);
-        await updateFog(true);
+        updateFog(await getJson('/api/fog_of_war_enabled', isBooleanValue));
+    }
+    catch (error) {
+        console.error('Failed to load fog of war state:', error);
+        updateFog(true);
     }
 }
-
-fogToggler.addEventListener('click', function () {
-    Promise.resolve(updateFog(!fogEnabled))
-        .then(() => {
-            fetch('/api/enable_fog', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(fogEnabled)
-            });
-        });
+fogToggler.addEventListener('click', () => {
+    const enabled = !fogEnabled;
+    updateFog(enabled);
+    void postJson('/api/enable_fog', enabled).catch(error => {
+        console.error('Failed to update fog of war state:', error);
+    });
 });
-
-export async function updateFog(enable) {
-    if (enable != fogEnabled) {
-        fogEnabled = enable;
-        if (fogEnabled) {
-            fogToggler.classList.add('active');
-        } else {
-            fogToggler.classList.remove('active');
-        }
-    }
+export function updateFog(enabled) {
+    fogEnabled = enabled;
+    fogToggler.classList.toggle('active', enabled);
 }
-
-document.getElementById('refogger').addEventListener('click', async function () {
-    const response = await fetch('/api/refog');
-
-    if (!response.ok) {
-        console.error('Failed to refog:', response.statusText);
+refogger.addEventListener('click', async () => {
+    try {
+        const response = await fetch('/api/refog');
+        if (!response.ok)
+            throw new Error(`HTTP ${response.status}`);
+    }
+    catch (error) {
+        console.error('Failed to refog:', error);
     }
 });

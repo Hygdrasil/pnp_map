@@ -67,16 +67,15 @@
             <button id="fogger" class="medbutton gm-only">Toggle Fog</button>
             <button id="refogger" class="medbutton gm-only">Refog All</button>
             <div class="radio-group">
-                <input class="" type="radio" name="mouseAction" value="drag" onchange="updateMouseAction(this.value)"
+                <input class="" type="radio" name="mouseAction" value="drag"
                     checked label="Move Token">
-                <input class="" type="radio" name="mouseAction" value="defog" onchange="updateMouseAction(this.value)"
+                <input class="" type="radio" name="mouseAction" value="defog"
                     label="Defog">
                 <input class="gm-only" type="radio" name="mouseAction" value="Remove"
-                    onchange="updateMouseAction(this.value)" label="Remove Token">
-                <input class="gm-only" type="radio" name="mouseAction" value="draw"
-                    onchange="updateMouseAction(this.value)" label="Draw">
+                    label="Remove Token">
+                <input class="gm-only" type="radio" name="mouseAction" value="draw" label="Draw">
                 <input class="gm-only" type="radio" name="mouseAction" value="modifyToken"
-                    onchange="updateMouseAction(this.value)" label="Modify Token">
+                    label="Modify Token">
             </div>
 
             <div id="draw-options" style="display:none; margin-top:10px;">
@@ -95,7 +94,7 @@
                 </div>
             </div>
 
-            <div id="token-options" class="radio-group">
+            <div id="token-options" class="radio-group" style="display:none;">
                 <input type="radio" name="tokenAction" value="IncreaseSize" checked label="Bigger">
                 <input type="radio" name="tokenAction" value="DecreaseSize" label="Smaller">
                 <input type="radio" name="tokenAction" value="RotateCW" label="Rotate CW">
@@ -114,6 +113,7 @@
     <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.5.4/dist/umd/popper.min.js"></script>
     <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/konva@10.2.0/konva.min.js"></script>
     <script type="module" src="../js/script.js"></script>
 </body>
 

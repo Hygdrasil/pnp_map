@@ -1,157 +1,142 @@
-import 'https://cdn.jsdelivr.net/npm/konva@10.2.0/konva.min.js';
-
-import {
-    brushLayer,
-    overlayLayer,
-    toAbsoluteCanvasPosition,
-} from './canvas_helper.js';
-
-let lastLine;
+import { getJson, isDrawArray, postJson } from './api.js';
+import { requireElement } from './dom.js';
+import { brushLayer, overlayLayer, toAbsoluteCanvasPosition } from './canvas_helper.js';
+let lastLine = null;
 let drawColor = '#df4b26';
 let strokeWidth = 5;
-let mode_setting = 'Brush';
+let modeSetting = 'source-over';
 let currentDrawing = [];
 let alreadyDrawn = [];
 const modeSettingMap = {
-    'Brush': 'source-over',
-    'Erase': 'destination-out',
-}
-
+    Brush: 'source-over',
+    Erase: 'destination-out',
+};
 export function drawMouseDown(position) {
+    if (!brushLayer)
+        return;
+    const colorInput = requireElement('drawColor', HTMLInputElement);
+    const widthInput = requireElement('drawWidth', HTMLInputElement);
+    const modeInput = document.querySelector('input[name="drawMode"]:checked');
+    if (modeInput?.value !== 'Brush' && modeInput?.value !== 'Erase')
+        return;
     const absolute = toAbsoluteCanvasPosition(position);
-    drawColor = document.getElementById('drawColor').value;
-    strokeWidth = parseInt(document.getElementById('drawWidth').value, 10);
-    mode_setting = modeSettingMap[document.querySelector('input[name="drawMode"]:checked').value] || 'source-over';
+    drawColor = colorInput.value;
+    strokeWidth = Number.parseInt(widthInput.value, 10);
+    modeSetting = modeSettingMap[modeInput.value];
     lastLine = new Konva.Line({
         stroke: drawColor,
-        strokeWidth: strokeWidth,
-        globalCompositeOperation: mode_setting,
-        // round cap for smoother lines
+        strokeWidth,
+        globalCompositeOperation: modeSetting,
         lineCap: 'round',
         lineJoin: 'round',
-        // add point twice, so we have some drawings even on a simple click
         points: [absolute.x, absolute.y, absolute.x, absolute.y],
     });
-    currentDrawing = [];
-    currentDrawing.push([position.x, position.y]);
+    currentDrawing = [[position.x, position.y]];
     brushLayer.add(lastLine);
 }
-
 function drawOverlay(position) {
+    if (!overlayLayer)
+        return;
     overlayLayer.destroyChildren();
-    strokeWidth = parseInt(document.getElementById('drawWidth').value, 10);
+    const widthInput = requireElement('drawWidth', HTMLInputElement);
+    strokeWidth = Number.parseInt(widthInput.value, 10);
     const absolutePosition = toAbsoluteCanvasPosition(position);
-    const rect = new Konva.Circle({
+    overlayLayer.add(new Konva.Circle({
         x: absolutePosition.x,
         y: absolutePosition.y,
         radius: strokeWidth / 2,
-        stroke: "white",
+        stroke: 'white',
         strokeWidth: 2,
         dash: [5, 5],
-    });
-    overlayLayer.add(rect);
+    }));
     overlayLayer.draw();
-
 }
-
 export function clearDrawIndicator() {
+    if (!overlayLayer)
+        return;
     overlayLayer.destroyChildren();
     overlayLayer.draw();
 }
-
 export function drawMouseMove(position) {
     drawOverlay(position);
-    if (!lastLine) return;
-
+    if (!lastLine)
+        return;
     const absolute = toAbsoluteCanvasPosition(position);
     currentDrawing.push([position.x, position.y]);
-    const newPoints = lastLine.points().concat([absolute.x, absolute.y]);
-    lastLine.points(newPoints);
+    lastLine.points([...lastLine.points(), absolute.x, absolute.y]);
 }
-
 function hexToRgbArray(hex) {
-    hex = hex.replace(/^#/, '');
-    if (hex.length !== 6) throw new Error('Expected 6-digit hex');
-    const int = parseInt(hex, 16);
-    return [(int >> 16) & 255, (int >> 8) & 255, int & 255];
+    const normalized = hex.replace(/^#/, '');
+    if (!/^[\da-fA-F]{6}$/.test(normalized))
+        throw new Error('Expected a six digit hex color');
+    const value = Number.parseInt(normalized, 16);
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
-
-export function drawMouseUp(position) {
+export function drawMouseUp(_position) {
     if (!lastLine) {
         clearDrawIndicator();
         return;
     }
     lastLine = null;
-    const serverSideModeSetting = Object.entries(modeSettingMap).find(([key, value]) => value === mode_setting)?.[0] || 'Brush';
+    const serverMode = modeSetting === 'destination-out' ? 'Erase' : 'Brush';
     const drawing = {
         points: currentDrawing,
         color: hexToRgbArray(drawColor),
         width: strokeWidth,
-        mode: serverSideModeSetting,
+        mode: serverMode,
     };
     alreadyDrawn.push(drawing);
-
-    fetch('/api/drawing', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(drawing),
-    }).then(response => {
-        if (!response.ok) {
-            console.error('Failed to save drawing:', response.statusText);
-        }
-    })
+    void postJson('/api/drawing', drawing).catch(error => console.error('Failed to save drawing:', error));
     clearDrawIndicator();
 }
-
 export async function loadDrawing() {
-    // This function can be used to load existing drawings from the server if needed
-    const response = await fetch('/api/drawing');
-    if (!response.ok) {
-        console.error('Failed to load drawing:', response.statusText);
+    try {
+        alreadyDrawn = await getJson('/api/drawing', isDrawArray);
     }
-    alreadyDrawn = await response.json();
+    catch (error) {
+        console.error('Failed to load drawings:', error);
+        alreadyDrawn = [];
+    }
 }
-
 function drawDrawing(drawing) {
+    if (!brushLayer)
+        return;
     if (drawing.points.length < 2) {
-        console.warn('Invalid point format:', drawing.points);
+        console.warn('Skipping drawing with fewer than two points:', drawing.points);
         return;
     }
-
-    const colorHex = `#${drawing.color.map(c => c.toString(16).padStart(2, '0')).join('')}`;
-    const modeSetting = modeSettingMap[drawing.mode] || 'source-over';
-    let lastPoint = drawing.points[0];
-    lastPoint = toAbsoluteCanvasPosition({ x: lastPoint[0], y: lastPoint[1] });
-    for (let i = 1; i < drawing.points.length; i++) {
-        const newPoint = toAbsoluteCanvasPosition({ x: drawing.points[i][0], y: drawing.points[i][1] });
-        const line = new Konva.Line({
+    const colorHex = `#${drawing.color.map(component => component.toString(16).padStart(2, '0')).join('')}`;
+    const composite = modeSettingMap[drawing.mode];
+    let previous = drawing.points[0];
+    if (!previous)
+        return;
+    let lastPoint = toAbsoluteCanvasPosition({ x: previous[0], y: previous[1] });
+    for (let index = 1; index < drawing.points.length; index += 1) {
+        const point = drawing.points[index];
+        if (!point)
+            continue;
+        const nextPoint = toAbsoluteCanvasPosition({ x: point[0], y: point[1] });
+        brushLayer.add(new Konva.Line({
             stroke: colorHex,
             strokeWidth: drawing.width,
-            globalCompositeOperation: modeSetting,
+            globalCompositeOperation: composite,
             lineCap: 'round',
             lineJoin: 'round',
-            points: [
-                lastPoint.x, lastPoint.y,
-                newPoint.x, newPoint.y
-            ],
-        });
-        lastPoint = newPoint;
-        brushLayer.add(line);
+            points: [lastPoint.x, lastPoint.y, nextPoint.x, nextPoint.y],
+        }));
+        lastPoint = nextPoint;
     }
 }
-
 export function addDraw(drawing) {
-    drawDrawing(drawing);
-    brushLayer.draw();
     alreadyDrawn.push(drawing);
+    drawDrawing(drawing);
+    brushLayer?.draw();
 }
-
 export function drawAllDrawings() {
+    if (!brushLayer)
+        return;
     brushLayer.destroyChildren();
-    alreadyDrawn.forEach(drawing => {
+    for (const drawing of alreadyDrawn)
         drawDrawing(drawing);
-    });
     brushLayer.draw();
 }

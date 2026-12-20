@@ -19,6 +19,8 @@ use rocket::fs::NamedFile;
 use rocket::serde::{Deserialize, Serialize, json::Json};
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
+use ts_rs::TS;
 use uuid::Uuid;
 
 type ClientBroadcast = broadcast::Sender<String>;
@@ -43,35 +45,49 @@ type ActiveMovements = Mutex<HashMap<String, ActiveMovement>>;
 type MovementSequences = Mutex<HashMap<String, u64>>;
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 struct MovementPoint {
     x: f32,
     y: f32,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 struct ActiveMovement {
     movement_id: String,
+    #[cfg_attr(test, ts(type = "number"))]
     sequence: u64,
     token_id: String,
     path: Vec<MovementPoint>,
+    #[cfg_attr(test, ts(type = "number"))]
     start_at: u64,
+    #[cfg_attr(test, ts(type = "number"))]
     duration_ms: u64,
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 struct StartMovementRequest {
     token_id: String,
     path: Vec<MovementPoint>,
+    #[cfg_attr(test, ts(type = "number"))]
     duration_ms: u64,
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 struct CancelMovementRequest {
     token_id: String,
     movement_id: String,
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 struct InitiativeSelectionUpdate {
     token_id: Option<Uuid>,
 }
@@ -98,6 +114,8 @@ struct JpegImageResponse {
 }
 
 #[derive(Serialize, Deserialize, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 enum ClientUpdate {
     Fog(bool),                   // true = enabled, false = disabled
     Background(String),          // Path to background image
@@ -107,12 +125,14 @@ enum ClientUpdate {
     MovementCancelled {
         movement_id: String,
         token_id: String,
+        #[cfg_attr(test, ts(type = "number"))]
         sequence: u64,
         position: MovementPoint,
     },
     MovementCompleted {
         movement_id: String,
         token_id: String,
+        #[cfg_attr(test, ts(type = "number"))]
         sequence: u64,
     },
     Removed(String),             // Token ID of removed token
@@ -129,17 +149,22 @@ enum ClientUpdate {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 struct TokenMovePreview {
     mover_id: String,
     token_id: String,
     x: f32,
     y: f32,
     path: Vec<TokenMoveCell>,
+    #[cfg_attr(test, ts(type = "number"))]
     sequence: u64,
     active: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export))]
 struct TokenMoveCell {
     column: i32,
     row: i32,
