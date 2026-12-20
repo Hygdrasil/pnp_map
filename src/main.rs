@@ -185,7 +185,7 @@ async fn start_movement(
     let request = request.into_inner();
     if request.path.len() < 2
         || request.path.len() > 512
-        || request.duration_ms < 100
+        || request.duration_ms == 0
         || request.duration_ms > 30_000
         || request.path.iter().any(|point| {
             !point.x.is_finite()

@@ -406,13 +406,15 @@ async function releaseSelectedToken() {
             : Array.from({ length: 512 }, (_, index) =>
                 path[Math.round(index * (path.length - 1) / 511)]
             );
-        const distance = sampledPath.slice(1).reduce((sum, point, index) => {
+        const distanceInSquares = sampledPath.slice(1).reduce((sum, point, index) => {
+            const previousGridPosition = getGridCoordinatesAtPosition(sampledPath[index]);
+            const gridPosition = getGridCoordinatesAtPosition(point);
             return sum + Math.hypot(
-                point.x - sampledPath[index].x,
-                point.y - sampledPath[index].y
+                gridPosition.column - previousGridPosition.column,
+                gridPosition.row - previousGridPosition.row
             );
         }, 0);
-        const duration = Math.max(300, Math.min(5000, distance * 300));
+        const duration = Math.max(1, Math.round(distanceInSquares * 40));
 
         const response = await fetch('/api/movement/start', {
             method: 'POST',
@@ -420,7 +422,7 @@ async function releaseSelectedToken() {
             body: JSON.stringify({
                 token_id: token.id,
                 path: sampledPath,
-                duration_ms: Math.round(duration),
+                duration_ms: duration,
             }),
         });
         if (!response.ok) throw new Error('Movement rejected by server');
