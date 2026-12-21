@@ -1,11 +1,11 @@
-import { getJson, isStringArray } from './api.js';
+import { getJson, isStringArray, appPath } from './api.js';
 import { requireElement } from './dom.js';
 
 const gallery = requireElement('map-gallery', HTMLElement);
 
 async function loadMapGallery(): Promise<void> {
     try {
-        const maps = await getJson('/api/map_selection', isStringArray);
+        const maps = await getJson(appPath('/api/map_selection'), isStringArray);
         gallery.replaceChildren();
         for (const mapName of maps) {
             const image = document.createElement('img');
@@ -22,9 +22,9 @@ async function loadMapGallery(): Promise<void> {
 
 async function selectMap(mapName: string): Promise<void> {
     try {
-        const response = await fetch(`/api/select_map/${encodeURIComponent(mapName)}`, { method: 'POST' });
+        const response = await fetch(appPath(`/api/select_map/${encodeURIComponent(mapName)}`), { method: 'POST' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        window.location.href = '/gm';
+        window.location.href = appPath('/gm');
     } catch (error) {
         console.error('Failed to select map:', error);
     }
@@ -43,7 +43,7 @@ document.addEventListener('drop', async event => {
 
     for (const file of files) {
         try {
-            const response = await fetch('/api/upload_map', { method: 'POST', body: file });
+            const response = await fetch(appPath('/api/upload_map'), { method: 'POST', body: file });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             console.info('Map uploaded successfully:', file.name);
             window.location.reload();

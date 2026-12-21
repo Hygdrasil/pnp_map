@@ -1,3 +1,9 @@
+// The app can be served under a path prefix (e.g. /pnp_map/ behind the caudi proxy).
+// Returns the given root-relative path with that prefix, without a trailing slash on the prefix.
+export function appPath(path) {
+    const base = window.location.pathname.replace(/\/(gm|select_map)(\/.*)?$/, '').replace(/\/+$/, '');
+    return `${base}${path}`;
+}
 export function isRecord(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

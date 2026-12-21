@@ -1,4 +1,4 @@
-import { parseClientUpdate } from './api.js';
+import { appPath, parseClientUpdate } from './api.js';
 import {
     drawAll,
     drawBackground,
@@ -100,7 +100,7 @@ async function handleMessage(event: MessageEvent): Promise<void> {
 function connectWebSocket(): void {
     if (!shouldReconnect) return;
     const protocol = window.location.protocol === 'http:' ? 'ws:' : 'wss:';
-    const socketUrl = `${protocol}//${window.location.host}/api/ws`;
+    const socketUrl = `${protocol}//${window.location.host}${appPath('/api/ws')}`;
     console.info('Connecting to WebSocket server at:', socketUrl);
     const socket = new WebSocket(socketUrl);
     let messageQueue: Promise<void> = Promise.resolve();

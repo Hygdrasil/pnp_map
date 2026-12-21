@@ -1,3 +1,4 @@
+import { appPath } from './api.js';
 import { requireElement } from './dom.js';
 import { clampTokenPosition as clampToken, gridCell, gridCellCenter, gridCoordinates, isPointInsideToken, normalizeArea, toAbsolutePosition, toRelativePosition } from './geometry.js';
 export const canvas_container = requireElement('canvas-container', HTMLDivElement);
@@ -485,7 +486,7 @@ export function updateFogDraw() {
             }
             fogLayer.draw();
         };
-        fog.src = '/api/fog_of_war?' + Date.now();
+        fog.src = appPath('/api/fog_of_war?') + Date.now();
     }
     else {
         fogLayer.destroyChildren();

@@ -1,4 +1,4 @@
-import { getJson, getText, isToken, postJson } from './api.js';
+import { getJson, getText, isToken, postJson, appPath } from './api.js';
 import { isHoveringToken } from './canvas_helper.js';
 export const tokens = new Map();
 export const background = new Image();
@@ -24,7 +24,7 @@ function scheduleTokenMovePreview(delayMs) {
         pendingTokenMovePreview = null;
         tokenMovePreviewInFlight = true;
         lastTokenMovePreviewSentAt = Date.now();
-        void postJson('/api/token_move_preview', preview)
+        void postJson(appPath('/api/token_move_preview'), preview)
             .catch(error => console.error('Failed to send token movement preview:', error))
             .finally(() => {
             tokenMovePreviewInFlight = false;
@@ -47,7 +47,7 @@ function isTokenArray(value) {
 }
 export async function loadTokens() {
     tokens.clear();
-    const tokenData = await getJson('/api/tokens', isTokenArray);
+    const tokenData = await getJson(appPath('/api/tokens'), isTokenArray);
     const results = await Promise.allSettled(tokenData.map(addToken));
     for (const result of results) {
         if (result.status === 'rejected')
@@ -99,7 +99,7 @@ function isModification(value) {
 }
 export async function handleTokenModification(token, modification) {
     try {
-        await postJson(`/api/modify_token/${encodeURIComponent(token.id)}`, modification);
+        await postJson(appPath(`/api/modify_token/${encodeURIComponent(token.id)}`), modification);
         return true;
     }
     catch (error) {
@@ -112,7 +112,7 @@ export function removeToken(tokenId) {
 }
 export async function postToken(token) {
     try {
-        await postJson(`/api/token_position/${encodeURIComponent(token.id)}`, { x: token.x, y: token.y });
+        await postJson(appPath(`/api/token_position/${encodeURIComponent(token.id)}`), { x: token.x, y: token.y });
     }
     catch (error) {
         console.error('Failed to update token position:', error);
@@ -143,7 +143,7 @@ export async function loadFogOfWar() {
         image.onload = () => resolve();
         image.onerror = () => reject(new Error('Failed to load fog of war image'));
     });
-    image.src = `/api/fog_of_war?${Date.now()}`;
+    image.src = appPath(`/api/fog_of_war?${Date.now()}`);
     await loaded;
     fog = image;
 }

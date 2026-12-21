@@ -1,4 +1,4 @@
-import { getJson, isRecord, postJson } from './api.js';
+import { getJson, isRecord, postJson, appPath } from './api.js';
 import { requireElement } from './dom.js';
 import { gm_mode } from './user_elements.js';
 import { tokens } from './images.js';
@@ -197,7 +197,7 @@ tableBody.addEventListener('click', event => {
 async function broadcastInitiativeSelection(tokenId) {
     try {
         const selection = { token_id: tokenId };
-        await postJson('/api/initiative/selection', selection);
+        await postJson(appPath('/api/initiative/selection'), selection);
     }
     catch (error) {
         console.error('Failed to broadcast initiative selection:', error);
@@ -255,7 +255,7 @@ async function updateInitiativeEntry(tokenId, input, field) {
             ? { token_id: tokenId, initiative: null, max_hp: parsedValue, hp: parsedValue }
             : { token_id: tokenId, initiative: null, max_hp: null, hp: parsedValue };
     try {
-        await postJson('/api/initiative', update);
+        await postJson(appPath('/api/initiative'), update);
     }
     catch (error) {
         console.error('Failed to update initiative or token stats:', error);
@@ -388,7 +388,7 @@ export async function initializeInitiativeOverlay() {
     window.addEventListener('resize', () => clampWidgetToViewport(true));
     const versionWhenFetchStarted = initiativeVersion;
     try {
-        const initiative = await getJson('/api/initiative', isInitiativeOrder);
+        const initiative = await getJson(appPath('/api/initiative'), isInitiativeOrder);
         if (versionWhenFetchStarted === initiativeVersion)
             setInitiative(initiative);
     }

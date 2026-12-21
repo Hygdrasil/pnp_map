@@ -1,4 +1,4 @@
-import { parseClientUpdate } from './api.js';
+import { appPath, parseClientUpdate } from './api.js';
 import { drawAll, drawBackground, drawOverlay, drawToken, drawTokenMoves, drawTokens, setInitiativeTokenSelection, updateFogDraw, } from './canvas_helper.js';
 import { addDraw, loadDrawing } from './draw_helper.js';
 import { loadBackground, loadFogOfWar, loadTokens, removeToken, tokens } from './images.js';
@@ -105,7 +105,7 @@ function connectWebSocket() {
     if (!shouldReconnect)
         return;
     const protocol = window.location.protocol === 'http:' ? 'ws:' : 'wss:';
-    const socketUrl = `${protocol}//${window.location.host}/api/ws`;
+    const socketUrl = `${protocol}//${window.location.host}${appPath('/api/ws')}`;
     console.info('Connecting to WebSocket server at:', socketUrl);
     const socket = new WebSocket(socketUrl);
     let messageQueue = Promise.resolve();
