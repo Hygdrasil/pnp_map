@@ -1244,6 +1244,21 @@ async fn shutdown_signal(shutdown: rocket::Shutdown, client_broadcast: broadcast
     shutdown.notify();
 }
 
+/// With the `local-only` feature, binds to 127.0.0.1. Without it, returns the builder unchanged.
+/// Called after Rocket.toml is merged, so it overrides the address set there.
+fn local_bind(builder: rocket::Rocket<rocket::Build>) -> rocket::Rocket<rocket::Build> {
+    #[cfg(feature = "local-only")]
+    {
+        // Rocket's configure() replaces the figment, so merge into the current one.
+        let figment = builder.figment().clone().merge(("address", "127.0.0.1"));
+        builder.configure(figment)
+    }
+    #[cfg(not(feature = "local-only"))]
+    {
+        builder
+    }
+}
+
 #[rocket::main]
 async fn main() -> Result<(), Box<rocket::Error>> {
     embeddings::unpack().await;
@@ -1263,7 +1278,7 @@ async fn main() -> Result<(), Box<rocket::Error>> {
     let active_movements: ActiveMovements = Mutex::new(HashMap::new());
     let movement_sequences: MovementSequences = Mutex::new(HashMap::new());
     let initiative_selection: InitiativeSelection = Mutex::new(None);
-    let rocket = rocket::build()
+    let builder = rocket::build()
         .manage(maps)
         .manage(active_map)
         .manage(initiative_selection)
@@ -1308,7 +1323,8 @@ async fn main() -> Result<(), Box<rocket::Error>> {
         .configure(rocket::Config::figment().merge(("port", 8001)))
         .configure(
             rocket::Config::figment().merge(rocket::figment::providers::Toml::file("Rocket.toml")),
-        )
+        );
+    let rocket = local_bind(builder)
         .ignite()
         .await
         .expect("Failed to ignite Rocket");

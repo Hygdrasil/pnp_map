@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 
+[features]
+# Bind to 127.0.0.1 only, overriding Rocket.toml. Used on caudi (see PORTS.md).
+# Off by default, so builds without it keep the Rocket.toml address.
+local-only = []
+
 [dependencies]
 rocket = {version = "0.5", features = ["json", "tls"] }  # Ensure to use the latest version
 rocket_ws = "0.1"
