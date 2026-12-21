@@ -1,4 +1,4 @@
-import { getJson, isDrawArray, postJson } from './api.js';
+import { getJson, isDrawArray, postJson, appPath } from './api.js';
 import { requireElement } from './dom.js';
 import { brushLayer, overlayLayer, toAbsoluteCanvasPosition } from './canvas_helper.js';
 let lastLine = null;
@@ -86,12 +86,12 @@ export function drawMouseUp(_position) {
         mode: serverMode,
     };
     alreadyDrawn.push(drawing);
-    void postJson('/api/drawing', drawing).catch(error => console.error('Failed to save drawing:', error));
+    void postJson(appPath('/api/drawing'), drawing).catch(error => console.error('Failed to save drawing:', error));
     clearDrawIndicator();
 }
 export async function loadDrawing() {
     try {
-        alreadyDrawn = await getJson('/api/drawing', isDrawArray);
+        alreadyDrawn = await getJson(appPath('/api/drawing'), isDrawArray);
     }
     catch (error) {
         console.error('Failed to load drawings:', error);

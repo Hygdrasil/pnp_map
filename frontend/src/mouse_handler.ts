@@ -1,4 +1,4 @@
-import { isToken, postJson } from './api.js';
+import { isToken, postJson, appPath } from './api.js';
 import { requireElement } from './dom.js';
 import { extendGridPath } from './geometry.js';
 import {
@@ -348,7 +348,7 @@ async function releaseSelectedToken(): Promise<boolean> {
             path: sampledPath,
             duration_ms: duration,
         };
-        await postJson('/api/movement/start', request);
+        await postJson(appPath('/api/movement/start'), request);
     } catch (error) {
         console.error('Movement failed:', error);
         drawToken(token);
@@ -494,13 +494,13 @@ canvas.addEventListener('drop', async (event: DragEvent) => {
 
     for (const file of files) {
         try {
-            const response = await fetch('/api/upload_token', { method: 'POST', body: file });
+            const response = await fetch(appPath('/api/upload_token'), { method: 'POST', body: file });
             if (!response.ok) throw new Error(`Token upload failed with HTTP ${response.status}`);
             const payload: unknown = await response.json();
             if (!isToken(payload)) throw new Error('Token upload returned invalid token data');
             const positionForToken = clampTokenPosition(mousePos, payload.size);
             const token: Token = { ...payload, x: positionForToken.x, y: positionForToken.y };
-            await postJson('/api/token_register', token);
+            await postJson(appPath('/api/token_register'), token);
         } catch (error) {
             console.error(`Failed to add uploaded token ${file.name}:`, error);
         }
@@ -519,7 +519,7 @@ async function updateFogOfWar(area: Area): Promise<boolean> {
     }
 
     try {
-        await postJson('/api/defog', area);
+        await postJson(appPath('/api/defog'), area);
     } catch (error) {
         console.error('Failed to update fog of war:', error);
         return false;

@@ -1,4 +1,4 @@
-import { getJson, getText, isToken, postJson } from './api.js';
+import { getJson, getText, isToken, postJson, appPath } from './api.js';
 import { isHoveringToken } from './canvas_helper.js';
 import type { Modification, Point, Token, TokenMovePreview } from './types.js';
 import type { TokenImage } from './types.js';
@@ -29,7 +29,7 @@ function scheduleTokenMovePreview(delayMs: number): void {
         pendingTokenMovePreview = null;
         tokenMovePreviewInFlight = true;
         lastTokenMovePreviewSentAt = Date.now();
-        void postJson('/api/token_move_preview', preview)
+        void postJson(appPath('/api/token_move_preview'), preview)
             .catch(error => console.error('Failed to send token movement preview:', error))
             .finally(() => {
                 tokenMovePreviewInFlight = false;
@@ -54,7 +54,7 @@ function isTokenArray(value: unknown): value is Token[] {
 
 export async function loadTokens(): Promise<void> {
     tokens.clear();
-    const tokenData = await getJson('/api/tokens', isTokenArray);
+    const tokenData = await getJson(appPath('/api/tokens'), isTokenArray);
     const results = await Promise.allSettled(tokenData.map(addToken));
     for (const result of results) {
         if (result.status === 'rejected') console.error('A token image failed to load:', result.reason);
@@ -110,7 +110,7 @@ function isModification(value: string | undefined): value is Modification {
 
 export async function handleTokenModification(token: TokenImage, modification: Modification): Promise<boolean> {
     try {
-        await postJson(`/api/modify_token/${encodeURIComponent(token.id)}`, modification);
+        await postJson(appPath(`/api/modify_token/${encodeURIComponent(token.id)}`), modification);
         return true;
     } catch (error) {
         console.error('Failed to modify token:', error);
@@ -124,7 +124,7 @@ export function removeToken(tokenId: string): void {
 
 export async function postToken(token: Pick<Token, 'id' | 'x' | 'y'>): Promise<void> {
     try {
-        await postJson(`/api/token_position/${encodeURIComponent(token.id)}`, { x: token.x, y: token.y });
+        await postJson(appPath(`/api/token_position/${encodeURIComponent(token.id)}`), { x: token.x, y: token.y });
     } catch (error) {
         console.error('Failed to update token position:', error);
     }
@@ -156,7 +156,7 @@ export async function loadFogOfWar(): Promise<void> {
         image.onload = () => resolve();
         image.onerror = () => reject(new Error('Failed to load fog of war image'));
     });
-    image.src = `/api/fog_of_war?${Date.now()}`;
+    image.src = appPath(`/api/fog_of_war?${Date.now()}`);
     await loaded;
     fog = image;
 }

@@ -1,4 +1,4 @@
-import { getJson, isNumberValue } from './api.js';
+import { getJson, isNumberValue, appPath } from './api.js';
 import { positionAlongPath } from './geometry.js';
 import { tokenGroups, toAbsoluteCanvasPosition } from './canvas_helper.js';
 import { tokens } from './images.js';
@@ -19,7 +19,7 @@ let clockOffset = 0;
 
 export async function synchronizeClock(): Promise<void> {
     const before = Date.now();
-    const serverTime = await getJson('/api/server_time', isNumberValue);
+    const serverTime = await getJson(appPath('/api/server_time'), isNumberValue);
     const after = Date.now();
     clockOffset = serverTime - ((before + after) / 2);
 }

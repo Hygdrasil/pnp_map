@@ -1,4 +1,4 @@
-import { isBooleanValue, isNumberValue, getJson, postJson } from './api.js';
+import { isBooleanValue, isNumberValue, getJson, postJson, appPath } from './api.js';
 import { requireElement } from './dom.js';
 import { drawAll, drawBackground, mapBounds } from './canvas_helper.js';
 export let fogEnabled = false;
@@ -22,7 +22,7 @@ export function setTokenSize(size) {
     tokenSizeSlider.value = String(size);
 }
 export async function loadTokenSize() {
-    const size = await getJson('/api/token_size', isNumberValue);
+    const size = await getJson(appPath('/api/token_size'), isNumberValue);
     setTokenSize(size);
 }
 tokenSizeSlider.addEventListener('input', event => {
@@ -31,7 +31,7 @@ tokenSizeSlider.addEventListener('input', event => {
     const size = Number.parseInt(event.currentTarget.value, 10);
     if (!Number.isInteger(size))
         return;
-    void postJson('/api/token_size', size).catch(error => {
+    void postJson(appPath('/api/token_size'), size).catch(error => {
         console.error('Failed to set token size:', error);
     });
     drawAll();
@@ -41,19 +41,19 @@ export function setGridView(enabled) {
     gridToggle.classList.toggle('active', enabled);
 }
 export async function loadGridState() {
-    setGridView(await getJson('/api/grid_state', isBooleanValue));
+    setGridView(await getJson(appPath('/api/grid_state'), isBooleanValue));
 }
 gridToggle.addEventListener('click', () => {
     const enabled = !isGridView;
     setGridView(enabled);
-    void postJson('/api/grid_state', enabled).catch(error => {
+    void postJson(appPath('/api/grid_state'), enabled).catch(error => {
         console.error('Failed to save grid state:', error);
     });
     void drawBackground();
 });
 export async function loadFogToggler() {
     try {
-        updateFog(await getJson('/api/fog_of_war_enabled', isBooleanValue));
+        updateFog(await getJson(appPath('/api/fog_of_war_enabled'), isBooleanValue));
     }
     catch (error) {
         console.error('Failed to load fog of war state:', error);
@@ -63,7 +63,7 @@ export async function loadFogToggler() {
 fogToggler.addEventListener('click', () => {
     const enabled = !fogEnabled;
     updateFog(enabled);
-    void postJson('/api/enable_fog', enabled).catch(error => {
+    void postJson(appPath('/api/enable_fog'), enabled).catch(error => {
         console.error('Failed to update fog of war state:', error);
     });
 });
@@ -73,7 +73,7 @@ export function updateFog(enabled) {
 }
 refogger.addEventListener('click', async () => {
     try {
-        const response = await fetch('/api/refog');
+        const response = await fetch(appPath('/api/refog'));
         if (!response.ok)
             throw new Error(`HTTP ${response.status}`);
     }
