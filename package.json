@@ -5,8 +5,9 @@
   "scripts": {
     "generate:types": "node scripts/generate-types.mjs",
     "typecheck": "npm run generate:types && tsc --noEmit",
-    "build:frontend": "npm run generate:types && node scripts/clean-frontend.mjs && tsc -p tsconfig.json && node scripts/remove-type-output.mjs",
-    "build": "npm run build:frontend && cargo build --release",
+    "compile:frontend": "node scripts/clean-frontend.mjs && tsc -p tsconfig.json && node scripts/remove-type-output.mjs",
+    "build:frontend": "npm run generate:types && npm run compile:frontend",
+    "build": "npm run generate:types && cargo build --release",
     "test": "npm run build:frontend && node frontend/test/geometry.test.mjs"
   },
   "devDependencies": {

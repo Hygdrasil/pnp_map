@@ -8,7 +8,7 @@ The browser application is written in TypeScript under `frontend/src/`. The Type
 
 The backend keeps the existing `/api` endpoints. WebSocket updates use Serde's externally tagged enum format, and initiative order is a JSON array. Rust types marked with `ts-rs` generate the browser contracts for those payloads. Runtime validation still checks WebSocket JSON before the application uses it.
 
-Install the frontend development tools once:
+Install the frontend build tools once:
 
 ```sh
 npm install
@@ -27,12 +27,13 @@ npm test
 
 ## Production build
 
-Build the TypeScript frontend before compiling the Rocket binary, because `include_dir` embeds `static/js/` into the executable:
+Cargo compiles the TypeScript frontend through `build.rs` whenever frontend sources or build settings change. Install the Node.js dependencies first, then the usual Cargo command builds both the browser modules and the Rust application:
 
 ```sh
-npm run build
+npm ci
+cargo build --release
 ```
 
-This produces a release Rust binary containing the compiled frontend. Node.js and the TypeScript tooling are build-time requirements only; the deployed application serves the generated JavaScript and does not run TypeScript or Node.js.
+The compiled JavaScript is written to `static/js/` and ignored by Git. Node.js and the TypeScript tooling are build-time requirements; the deployed application serves the generated JavaScript and does not run TypeScript or Node.js.
 
-For local Rust-only work, `cargo run` uses the last generated frontend in `static/js/`. After changing TypeScript source, run `npm run build:frontend` before restarting the Rust server.
+`npm run build:frontend` remains available for compiling the frontend directly, and `npm run build` generates Rust bindings before running the production Cargo build. A normal `cargo build` or `cargo run` recompiles the frontend when its TypeScript inputs change.
