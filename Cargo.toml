@@ -3,6 +3,7 @@ name = "pnp_map"
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
+build = "build.rs"
 
 [features]
 # Bind to 127.0.0.1 only, overriding Rocket.toml. Used on caudi (see PORTS.md).
