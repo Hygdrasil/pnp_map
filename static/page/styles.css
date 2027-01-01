@@ -773,3 +773,45 @@ body.manage-page {
 .manage-content input[type="file"] {
     max-width: 100%;
 }
+
+#token-dialog {
+    width: min(32rem, 92vw);
+    max-height: 85vh;
+    background-color: #f5f5dc;
+    border: 3px solid #8B4513;
+    border-radius: 8px;
+}
+
+#token-library {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    max-height: 55vh;
+    overflow-y: auto;
+}
+
+#token-library button {
+    padding: 4px;
+    background: none;
+    border: 2px solid transparent;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+#token-library button:hover,
+#token-library button:focus-visible {
+    border-color: #8B4513;
+}
+
+#token-library img {
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+}
+
+.token-dialog-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 1rem;
+}

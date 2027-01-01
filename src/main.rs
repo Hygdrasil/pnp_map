@@ -37,7 +37,7 @@ mod tokens;
 
 use db::{load_maps_state, store_maps_state};
 use fog::{Area, Modification, Point};
-use maps::{Draw, UnsyncedMaps};
+use maps::{is_token_image, Draw, UnsyncedMaps};
 use tokens::{InitiativeOrder, InitiativeUpdate, Stats, Token};
 
 type Maps = Mutex<UnsyncedMaps>;
@@ -633,6 +633,50 @@ async fn upload_token(mut file: TempFile<'_>) -> Result<Json<Token>, Status> {
     };
 
     Ok(Json(new_token))
+}
+
+/// Token images which are already on the server: PC tokens first, then uploads.
+#[get("/token_library")]
+fn token_library() -> Json<Vec<String>> {
+    let mut library = Vec::new();
+    for dir in ["images/token/players", "images/token/uploads"] {
+        let mut found = Vec::new();
+        // Token hashes may contain '/', so uploads can be nested.
+        let mut pending = vec![Path::new("static").join(dir)];
+        while let Some(current) = pending.pop() {
+            for entry in std::fs::read_dir(current).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if entry.file_name().to_string_lossy().starts_with('.') {
+                    continue;
+                }
+                if path.is_dir() {
+                    pending.push(path);
+                } else if is_token_image(&path)
+                    && let Some(name) = path.strip_prefix("static").ok().and_then(Path::to_str)
+                {
+                    found.push(name.to_string());
+                }
+            }
+        }
+        found.sort();
+        library.append(&mut found);
+    }
+    Json(library)
+}
+
+/// A new token for an image of the library, to be placed with `token_register`.
+#[rocket::post("/library_token?<path>")]
+fn library_token(path: &str) -> Result<Json<Token>, Status> {
+    Ok(Json(Token {
+        path: token_images::validate_token_image_path(path)?,
+        id: Uuid::new_v4(),
+        x: 0.0,
+        y: 0.0,
+        hidden: true,
+        rotation: 0.0,
+        size: 1.0,
+        stats: Stats::new(),
+    }))
 }
 
 #[rocket::post("/token_register", format = "json", data = "<token>")]
@@ -1336,6 +1380,8 @@ async fn main() -> Result<(), Box<rocket::Error>> {
                 modify_token,
                 upload_token,
                 token_register,
+                token_library,
+                library_token,
                 get_token_size,
                 set_token_size,
                 get_grid_state,

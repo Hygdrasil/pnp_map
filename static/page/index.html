@@ -66,9 +66,7 @@
             <button id="gridToggle" class="medbutton">Toggle Grid</button>
             <button id="fogger" class="medbutton gm-only">Toggle Fog</button>
             <button id="refogger" class="medbutton gm-only">Refog All</button>
-            <label id="add-token-label" class="medbutton gm-only">Add Token
-                <input type="file" id="add-token" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" multiple hidden>
-            </label>
+            <button type="button" id="add-token-label" class="medbutton gm-only">Add Token</button>
             <div class="radio-group">
                 <input class="" type="radio" name="mouseAction" value="drag"
                     checked label="Move Token">
@@ -112,6 +110,17 @@
             aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"
             onclick="this.classList.toggle('active')">🛡️</button>
     </nav>
+
+    <dialog id="token-dialog" aria-labelledby="token-dialog-title">
+        <h2 id="token-dialog-title">Add Token</h2>
+        <div id="token-library"></div>
+        <div class="token-dialog-actions">
+            <label class="medbutton">Upload new
+                <input type="file" id="add-token" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" multiple hidden>
+            </label>
+            <form method="dialog"><button class="medbutton">Close</button></form>
+        </div>
+    </dialog>
 
     <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js" integrity="sha384-DfXdz2htPH0lsSSs5nCTpuj/zy4C+OGpamoFVy38MVBnE+IbbVYUew+OrCXaRkfj" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.5.4/dist/umd/popper.min.js" integrity="sha384-q2kxQ16AaE6UbzuKqyBE9/u/KzioAlnx2maXQHiDX9d4/zp8Ok3f+M7DPm+Ib6IU" crossorigin="anonymous"></script>

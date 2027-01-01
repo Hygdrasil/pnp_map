@@ -1,4 +1,4 @@
-import { isToken, postJson, appPath } from './api.js';
+import { isToken, postJson, appPath, getJson, isStringArray } from './api.js';
 import { requireElement } from './dom.js';
 import { extendGridPath } from './geometry.js';
 import {
@@ -509,23 +509,69 @@ canvas.addEventListener('drop', async (event: DragEvent) => {
 });
 
 const addTokenInput = requireElement('add-token', HTMLInputElement);
-addTokenInput.addEventListener('change', async () => {
+const tokenDialog = requireElement('token-dialog', HTMLDialogElement);
+const tokenLibrary = requireElement('token-library', HTMLDivElement);
+
+function mapCenter(): Point {
     const rect = canvas.getBoundingClientRect();
-    const center = getMapPositionFromClientPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-    if (addTokenInput.files) await addTokenFiles(addTokenInput.files, center);
+    return getMapPositionFromClientPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+}
+
+addTokenInput.addEventListener('change', async () => {
+    const files = [...addTokenInput.files ?? []];
     addTokenInput.value = '';
+    tokenDialog.close();
+    await addTokenFiles(files, mapCenter());
 });
 
-async function addTokenFiles(files: FileList, mousePos: Point): Promise<void> {
+requireElement('add-token-label', HTMLButtonElement).addEventListener('click', async () => {
+    tokenLibrary.replaceChildren();
+    tokenDialog.showModal();
+    try {
+        const paths = await getJson(appPath('/api/token_library'), isStringArray);
+        tokenLibrary.replaceChildren(...paths.map(libraryButton));
+        if (paths.length === 0) tokenLibrary.textContent = 'No tokens uploaded yet.';
+    } catch (error) {
+        console.error('Failed to load the token library:', error);
+        tokenLibrary.textContent = 'Could not load the uploaded tokens.';
+    }
+});
+
+function libraryButton(path: string): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const image = document.createElement('img');
+    image.src = path;
+    image.alt = path.slice(path.lastIndexOf('/') + 1);
+    button.title = image.alt;
+    button.append(image);
+    button.addEventListener('click', async () => {
+        tokenDialog.close();
+        try {
+            await placeToken(`/api/library_token?path=${encodeURIComponent(path)}`, null, mapCenter());
+        } catch (error) {
+            console.error(`Failed to add token ${path}:`, error);
+            window.alert(`Could not add the token: ${error instanceof Error ? error.message : error}`);
+        }
+    });
+    return button;
+}
+
+/** Get a new token from the server and put it onto the map. */
+async function placeToken(url: string, body: File | null, mousePos: Point): Promise<void> {
+    const response = await fetch(appPath(url), { method: 'POST', body });
+    if (!response.ok) throw new Error(`Request failed with HTTP ${response.status}`);
+    const payload: unknown = await response.json();
+    if (!isToken(payload)) throw new Error('The server returned invalid token data');
+    const positionForToken = clampTokenPosition(mousePos, payload.size);
+    const token: Token = { ...payload, x: positionForToken.x, y: positionForToken.y };
+    await postJson(appPath('/api/token_register'), token);
+}
+
+async function addTokenFiles(files: Iterable<File>, mousePos: Point): Promise<void> {
     for (const file of files) {
         try {
-            const response = await fetch(appPath('/api/upload_token'), { method: 'POST', body: file });
-            if (!response.ok) throw new Error(`Token upload failed with HTTP ${response.status}`);
-            const payload: unknown = await response.json();
-            if (!isToken(payload)) throw new Error('Token upload returned invalid token data');
-            const positionForToken = clampTokenPosition(mousePos, payload.size);
-            const token: Token = { ...payload, x: positionForToken.x, y: positionForToken.y };
-            await postJson(appPath('/api/token_register'), token);
+            await placeToken('/api/upload_token', file, mousePos);
         } catch (error) {
             console.error(`Failed to add uploaded token ${file.name}:`, error);
             window.alert(`Could not add token ${file.name}: ${error instanceof Error ? error.message : error}`);
