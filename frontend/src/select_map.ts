@@ -1,5 +1,6 @@
 import { getJson, isStringArray, appPath } from './api.js';
 import { requireElement } from './dom.js';
+import { scanPhoto } from './scan.js';
 
 const gallery = requireElement('map-gallery', HTMLElement);
 
@@ -48,7 +49,21 @@ mapInput.addEventListener('change', async () => {
     mapInput.value = '';
 });
 
-async function uploadMap(files: FileList): Promise<void> {
+const photoInput = requireElement('map-photo', HTMLInputElement);
+photoInput.addEventListener('change', async () => {
+    const photo = photoInput.files?.[0];
+    photoInput.value = '';
+    if (!photo) return;
+    try {
+        const map = await scanPhoto(photo);
+        if (map) await uploadMap([map]);
+    } catch (error) {
+        console.error('Failed to scan the photo:', error);
+        window.alert(`Could not scan the photo: ${error instanceof Error ? error.message : error}`);
+    }
+});
+
+async function uploadMap(files: Iterable<File>): Promise<void> {
     for (const file of files) {
         try {
             const response = await fetch(appPath('/api/upload_map'), { method: 'POST', body: file });

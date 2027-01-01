@@ -8,7 +8,7 @@
     "compile:frontend": "node scripts/clean-frontend.mjs && tsc -p tsconfig.json && node scripts/remove-type-output.mjs",
     "build:frontend": "npm run generate:types && npm run compile:frontend",
     "build": "npm run generate:types && cargo build --release",
-    "test": "npm run build:frontend && node frontend/test/geometry.test.mjs"
+    "test": "npm run build:frontend && node frontend/test/geometry.test.mjs && node frontend/test/scan.test.mjs"
   },
   "devDependencies": {
     "konva": "^10.2.0",

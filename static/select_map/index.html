@@ -15,9 +15,21 @@
         <a href="../gm">Back to the map</a><br>
         <label for="map-file">Upload a map:</label>
         <input type="file" id="map-file" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif">
+        <br>
+        <label class="medbutton">Take picture
+            <input type="file" id="map-photo" accept="image/*" capture="environment" hidden>
+        </label>
     </p>
     <div id="map-gallery" class="container">
     </div>
+    <dialog id="scan-dialog" aria-labelledby="scan-hint">
+        <p id="scan-hint"></p>
+        <canvas id="scan-view"></canvas>
+        <div class="scan-actions">
+            <button type="button" id="scan-cancel" class="medbutton">Cancel</button>
+            <button type="button" id="scan-use" class="medbutton">Use as map</button>
+        </div>
+    </dialog>
     <script type="module" src="../js/select_map.js"></script>
 </body>
 

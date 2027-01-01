@@ -815,3 +815,25 @@ body.manage-page {
     align-items: center;
     margin-top: 1rem;
 }
+
+#scan-dialog {
+    max-width: 96vw;
+    max-height: 96vh;
+    text-align: center;
+    background-color: #f5f5dc;
+    border: 3px solid #8B4513;
+    border-radius: 8px;
+}
+
+#scan-view {
+    max-width: 100%;
+    max-height: 70vh;
+    /* Dragging a corner must not scroll the page. */
+    touch-action: none;
+}
+
+.scan-actions {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 0.5rem;
+}
