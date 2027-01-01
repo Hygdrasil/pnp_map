@@ -132,7 +132,7 @@ export async function postToken(token: Pick<Token, 'id' | 'x' | 'y'>): Promise<v
 
 export async function loadBackground(): Promise<string | null> {
     try {
-        const mapName = await getText('/images/active_map');
+        const mapName = await getText(appPath('/images/active_map'));
         await updateBackground(mapName);
         return mapName;
     } catch (error) {
