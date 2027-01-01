@@ -1,0 +1,46 @@
+{
+	admin off
+	auto_https off
+}
+
+# TLS is terminated by Tailscale Funnel.
+:8080 {
+	# Refuse encoded or relative paths which could slip past the rules below.
+	@sneaky expression `{http.request.orig_uri}.matches("(?i)([.][.]|%2e|%2f|%5c)")`
+
+	route {
+		respond @sneaky 400
+
+		# Some browsers do not send the login with WebSockets, so a cookie set
+		# after login is accepted there too.
+		@socket {
+			path /api/ws
+			header Cookie *pnp_ws={$WS_COOKIE}*
+		}
+		reverse_proxy @socket app:8001
+
+		basic_auth {
+			import /etc/caddy/users.caddy
+		}
+		header >Set-Cookie "pnp_ws={$WS_COOKIE}; Path=/api/ws; HttpOnly; Secure; SameSite=Strict"
+
+		# The account named "gm" may do everything.
+		@gm vars {http.auth.user.id} gm
+		reverse_proxy @gm app:8001
+
+		# Everybody else gets only what the player view needs.
+		@player_read {
+			method GET HEAD
+			path / /page/* /js/* /favicon.ico /images/active_map /images/maps_resized/* /images/token/* /api/ws /api/tokens /api/server_time /api/token_size /api/grid_state /api/fog_of_war /api/fog_of_war_enabled /api/drawing /api/initiative /api/initiative/image
+		}
+		reverse_proxy @player_read app:8001
+
+		@player_write {
+			method POST
+			path /api/movement/start /api/token_move_preview /api/defog /api/grid_state
+		}
+		reverse_proxy @player_write app:8001
+
+		respond "Only the GM may do this." 403
+	}
+}

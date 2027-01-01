@@ -1,0 +1,13 @@
+.git
+target
+node_modules
+static/js
+static/images/maps
+static/images/maps_resized
+static/images/maps_token
+static/images/fog
+static/images/token/uploads
+maps_state.json
+tls
+deploy/.env
+deploy/users.caddy

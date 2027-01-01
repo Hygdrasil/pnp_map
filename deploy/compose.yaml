@@ -1,0 +1,30 @@
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    volumes:
+      - data:/data
+    networks: [inside]
+    restart: unless-stopped
+
+  login:
+    image: docker.io/library/caddy:2
+    environment:
+      WS_COOKIE: ${WS_COOKIE:?run ./setup.sh first}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro,Z
+      - ./users.caddy:/etc/caddy/users.caddy:ro,Z
+    ports:
+      - "127.0.0.1:8006:8080"
+    networks: [inside, outside]
+    depends_on: [app]
+    restart: unless-stopped
+
+networks:
+  inside:
+    internal: true # no route to the internet or your LAN
+  outside:
+
+volumes:
+  data:
