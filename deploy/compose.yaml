@@ -28,7 +28,7 @@ services:
       WS_COOKIE: ${WS_COOKIE:?run ./setup.sh first}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro,Z
-      - ./users.caddy:/etc/caddy/users.caddy:ro,Z
+      - ${USERS_FILE:-./users.caddy}:/etc/caddy/users.caddy:ro,Z
     tmpfs: [/data, /config, /tmp]
     mem_limit: 1g
     pids_limit: 200
