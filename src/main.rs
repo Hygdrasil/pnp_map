@@ -518,7 +518,16 @@ async fn modify_token(
                 Ok(token.clone())
             })
             .await?;
-        let message = serde_json::to_string(&ClientUpdate::Token(token))
+        // A stats update also refreshes the HP shown in the initiative list.
+        let update = if modification == tokens::Modification::ToggleDead {
+            ClientUpdate::Stats {
+                token_id: token.id,
+                stats: token.stats,
+            }
+        } else {
+            ClientUpdate::Token(token)
+        };
+        let message = serde_json::to_string(&update)
             .expect("Failed to serialize token modification message");
         let _ = client_broadcast.send(message);
     }

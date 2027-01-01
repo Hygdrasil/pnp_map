@@ -45,9 +45,18 @@ impl Stats {
         Stats { max_hp: 0, hp: 0 }
     }
 
-    pub fn mark_dead(&mut self) {
-        self.hp = 0;
-        self.max_hp = self.max_hp.max(1);
+    pub fn is_dead(&self) -> bool {
+        self.hp == 0 && self.max_hp > 0
+    }
+
+    /// Kill a living token, or bring a dead one back with one hit point.
+    pub fn toggle_dead(&mut self) {
+        if self.is_dead() {
+            self.hp = 1;
+        } else {
+            self.hp = 0;
+            self.max_hp = self.max_hp.max(1);
+        }
     }
 
     pub fn update(&mut self, stats: &InitiativeUpdate) -> Option<Self> {
@@ -72,7 +81,7 @@ impl Token {
     pub fn apply_modification(&mut self, modification: &Modification) {
         match modification {
             Modification::ToggleDead => {
-                self.stats.mark_dead();
+                self.stats.toggle_dead();
             }
             Modification::ToggleHidden => {
                 self.hidden = !self.hidden;
@@ -163,5 +172,28 @@ impl InitiativeOrder {
 
     pub fn remove(&mut self, token_id: Uuid) {
         self.0.retain(|initiative| initiative.token_id != token_id);
+    }
+}
+
+#[cfg(test)]
+mod dead_tests {
+    use super::*;
+
+    #[test]
+    fn toggling_dead_twice_revives_with_one_hit_point() {
+        let mut stats = Stats { max_hp: 12, hp: 7 };
+        stats.toggle_dead();
+        assert!(stats.is_dead());
+        stats.toggle_dead();
+        assert_eq!((stats.hp, stats.max_hp), (1, 12));
+    }
+
+    #[test]
+    fn a_token_without_hit_points_can_die_and_revive() {
+        let mut stats = Stats::new();
+        stats.toggle_dead();
+        assert!(stats.is_dead());
+        stats.toggle_dead();
+        assert_eq!((stats.hp, stats.max_hp), (1, 1));
     }
 }
