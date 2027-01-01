@@ -1,15 +1,46 @@
 {
 	admin off
 	auto_https off
+	servers {
+		# Tailscale passes the visitor's address on; log that one.
+		trusted_proxies static private_ranges
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+		max_header_size 16KB
+	}
 }
 
 # TLS is terminated by Tailscale Funnel.
 :8080 {
+	# Who asked for what. Caddy leaves out passwords and cookies.
+	log
+
 	# Refuse encoded or relative paths which could slip past the rules below.
 	@sneaky expression `{http.request.orig_uri}.matches("(?i)([.][.]|%2e|%2f|%5c)")`
 
 	route {
+		header {
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+			Referrer-Policy no-referrer
+			-Server
+		}
 		respond @sneaky 400
+
+		# The browser sends the login by itself, so refuse requests started by
+		# other sites. Following a link to the start page stays possible.
+		@foreign {
+			header_regexp Sec-Fetch-Site ^(cross-site|same-site)$
+			not {
+				method GET
+				header Sec-Fetch-Mode navigate
+				path / /gm
+			}
+		}
+		respond @foreign 403
 
 		# Some browsers do not send the login with WebSockets, so a cookie set
 		# after login is accepted there too.
@@ -26,9 +57,15 @@
 
 		# The account named "gm" may do everything.
 		@gm vars {http.auth.user.id} gm
+		request_body @gm {
+			max_size 520MB
+		}
 		reverse_proxy @gm app:8001
 
 		# Everybody else gets only what the player view needs.
+		request_body {
+			max_size 64KB
+		}
 		@player_read {
 			method GET HEAD
 			path / /page/* /js/* /favicon.ico /images/active_map /images/maps_resized/* /images/token/* /api/ws /api/tokens /api/server_time /api/token_size /api/grid_state /api/fog_of_war /api/fog_of_war_enabled /api/drawing /api/initiative /api/initiative/image

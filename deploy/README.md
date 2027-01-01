@@ -27,5 +27,6 @@ Publishing needs the admin: see `project_management/ADMIN_PROXY.md`, section "pn
   They cannot upload, draw, manage, select maps or fetch the original map images.
 - Players still receive hidden tokens and the unfogged map in the browser; the page only
   hides them. Developer tools show them.
-- No protection against password guessing, so keep the generated passwords.
+- No lockout after wrong passwords; the long generated passwords make guessing hopeless,
+  so do not replace them with short ones. `podman-compose logs login` shows who tried.
 - The browser has no logout; use a private window on shared devices.

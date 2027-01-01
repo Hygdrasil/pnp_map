@@ -1,30 +1,49 @@
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+
 services:
   app:
+    <<: *hardening
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+    user: "10001:10001"
     volumes:
-      - data:/data
+      - data:/data:U # U: hand the data to the unprivileged user
+    tmpfs: [/tmp]
+    mem_limit: 2g
+    pids_limit: 200
+    cpus: 2
     networks: [inside]
-    restart: unless-stopped
 
   login:
+    <<: *hardening
     image: docker.io/library/caddy:2
+    # The caddy binary carries this file capability and does not start without it.
+    cap_add: [NET_BIND_SERVICE]
     environment:
       WS_COOKIE: ${WS_COOKIE:?run ./setup.sh first}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro,Z
       - ./users.caddy:/etc/caddy/users.caddy:ro,Z
+    tmpfs: [/data, /config, /tmp]
+    mem_limit: 1g
+    pids_limit: 200
+    cpus: 2 # caps the cost of password guessing
     ports:
       - "127.0.0.1:8006:8080"
     networks: [inside, outside]
     depends_on: [app]
-    restart: unless-stopped
 
 networks:
   inside:
     internal: true # no route to the internet or your LAN
-  outside:
+  outside: # only for the published port
+    driver_opts:
+      no_default_route: "true"
 
 volumes:
   data:

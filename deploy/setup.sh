@@ -9,7 +9,8 @@ umask 077
 : > users.caddy
 for user in gm "$@"; do
     password=$(head -c 512 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | head -c 20)
-    hash=$(docker run --rm docker.io/library/caddy:2 caddy hash-password --plaintext "$password")
+    # Through stdin, so the password does not show up in the process list.
+    hash=$(printf '%s\n' "$password" | docker run --rm -i docker.io/library/caddy:2 caddy hash-password)
     echo "$user $hash" >> users.caddy
     echo "$user: $password"
 done
