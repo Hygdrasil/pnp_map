@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage State</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=MedievalSharp&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../page/styles.css">
+</head>
+
+<body class="manage-page">
+    <h1>Manage State</h1>
+    <main class="manage-content">
+        <a href="../gm">Back to the map</a>
+        <div id="manage-status" class="alert alert-info mt-2" role="status" hidden></div>
+
+        <section>
+            <h2>Backup</h2>
+            <p>Maps, fog, drawings, tokens and initiative as one zip file.</p>
+            <a id="backup-download" class="medbutton d-inline-block" download>Create backup</a>
+            <p class="mt-3 mb-1"><label for="restore-file">Restore a backup (replaces the current state):</label></p>
+            <input type="file" id="restore-file" accept=".zip,application/zip">
+            <button type="button" id="restore-button" class="medbutton">Restore backup</button>
+        </section>
+
+        <section>
+            <h2>PC tokens</h2>
+            <p>PC tokens are placed on every map.</p>
+            <ul id="player-list" class="manage-list"></ul>
+            <label for="player-file">Add token images:</label>
+            <input type="file" id="player-file" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" multiple>
+        </section>
+
+        <section>
+            <h2>Map state</h2>
+            <p>Clearing removes tokens, drawings, initiative and revealed fog. PC tokens are placed again.</p>
+            <ul id="map-list" class="manage-list"></ul>
+            <button type="button" id="clear-all" class="medbutton">Clear all maps</button>
+        </section>
+    </main>
+    <script type="module" src="../js/manage.js"></script>
+</body>
+
+</html>

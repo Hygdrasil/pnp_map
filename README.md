@@ -25,6 +25,18 @@ npm test
 
 `generate:types` runs the Rust binding export tests. Rust structures marked with `ts-rs` write their bindings to `frontend/src/generated/`; those files are generated and must not be edited by hand. The generator records JavaScript import extensions so the compiled modules load directly in Firefox and other browsers without a bundler.
 
+## Managing the state
+
+The GM menu links to `manage/index.html`, which can
+
+- create a zip backup of maps, fog, drawings, tokens and initiative, and restore it,
+- add and remove PC tokens on all maps,
+- clear the state of one map or of all maps.
+
+Backups record `STATE_VERSION` from `src/maps.rs`. Increase it when the stored map state changes incompatibly. A backup with another version, or with a state which cannot be loaded, can still be restored as images only: maps and tokens come back and every map starts cleared.
+
+The page has no login of its own, like the rest of the GM view.
+
 ## Production build
 
 Cargo compiles the TypeScript frontend through `build.rs` whenever frontend sources or build settings change. Install the Node.js dependencies first, then the usual Cargo command builds both the browser modules and the Rust application:

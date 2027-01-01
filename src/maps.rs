@@ -27,6 +27,10 @@ pub struct Draw {
     pub mode: DrawMode,
 }
 
+/// Version of the stored map state. Increase it when `MapState` or anything in it
+/// changes incompatibly, so older backups only restore their images.
+pub const STATE_VERSION: u32 = 1;
+
 #[derive(Serialize, Deserialize, Clone)]
 #[cfg_attr(test, derive(TS))]
 #[cfg_attr(test, ts(export))]
@@ -39,6 +43,18 @@ pub struct MapState {
     pub fog_enabled: bool,
     pub draws: Vec<Draw>, // maybe a list would be better, but we will see how it performs with a vector first
     pub initiative: InitiativeOrder,
+}
+
+pub fn is_token_image(path: &Path) -> bool {
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    matches!(
+        extension.as_str(),
+        "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif"
+    )
 }
 
 #[derive(Serialize, Deserialize)]
@@ -82,16 +98,7 @@ impl UnsyncedMaps {
                 {
                     continue;
                 }
-                let extension = entry
-                    .path()
-                    .extension()
-                    .and_then(|extension| extension.to_str())
-                    .unwrap_or_default()
-                    .to_ascii_lowercase();
-                if !matches!(
-                    extension.as_str(),
-                    "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif"
-                ) {
+                if !is_token_image(&entry.path()) {
                     continue;
                 }
                 let source_path = Path::new("images/token/players").join(entry.file_name());

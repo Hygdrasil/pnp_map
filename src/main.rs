@@ -28,6 +28,7 @@ type ClientBroadcast = broadcast::Sender<String>;
 mod db;
 mod embeddings;
 mod fog;
+mod manage;
 mod maps;
 mod settings;
 mod token_images;
@@ -1244,6 +1245,17 @@ async fn shutdown_signal(shutdown: rocket::Shutdown, client_broadcast: broadcast
     shutdown.notify();
 }
 
+fn normalize_token_paths(maps: &mut UnsyncedMaps) {
+    for map_state in maps.inner_mut().values_mut() {
+        for token in &mut map_state.tokens {
+            match token_images::validate_token_image_path(&token.path) {
+                Ok(path) => token.path = path,
+                Err(error) => eprintln!("Could not resolve token image {}: {error}", token.path),
+            }
+        }
+    }
+}
+
 /// With the `local-only` feature, binds to 127.0.0.1. Without it, returns the builder unchanged.
 /// Called after Rocket.toml is merged, so it overrides the address set there.
 fn local_bind(builder: rocket::Rocket<rocket::Build>) -> rocket::Rocket<rocket::Build> {
@@ -1265,14 +1277,7 @@ async fn main() -> Result<(), Box<rocket::Error>> {
     map_cleanup().await.expect("Map cleanup failed");
     let (client_broadcast, _) = broadcast::channel::<String>(32);
     let mut loaded_maps = load_maps_state().await;
-    for map_state in loaded_maps.inner_mut().values_mut() {
-        for token in &mut map_state.tokens {
-            match token_images::validate_token_image_path(&token.path) {
-                Ok(path) => token.path = path,
-                Err(error) => eprintln!("Could not resolve token image {}: {error}", token.path),
-            }
-        }
-    }
+    normalize_token_paths(&mut loaded_maps);
     let maps: Maps = Mutex::new(loaded_maps);
     let active_map: ActiveMap = Mutex::new(String::from("image.png"));
     let active_movements: ActiveMovements = Mutex::new(HashMap::new());
@@ -1319,6 +1324,17 @@ async fn main() -> Result<(), Box<rocket::Error>> {
             ],
         )
         .mount("/select_map", routes![map_selection])
+        .mount(
+            "/api/manage",
+            routes![
+                manage::overview,
+                manage::clear,
+                manage::add_player,
+                manage::remove_player,
+                manage::backup,
+                manage::restore
+            ],
+        )
         .mount("/", FileServer::new(relative!("static"), Options::None)) // Serve static files
         .configure(rocket::Config::figment().merge(("port", 8001)))
         .configure(
