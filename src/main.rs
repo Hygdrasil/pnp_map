@@ -1320,10 +1320,10 @@ async fn main() -> Result<(), Box<rocket::Error>> {
                 initiative,
                 initiative_order_image,
                 initiative_update,
-                initiative_selection_update
+                initiative_selection_update,
+                map_selection
             ],
         )
-        .mount("/select_map", routes![map_selection])
         .mount(
             "/api/manage",
             routes![
