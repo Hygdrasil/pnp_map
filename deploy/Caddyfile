@@ -37,7 +37,7 @@
 			not {
 				method GET
 				header Sec-Fetch-Mode navigate
-				path / /gm
+				path / /gm /enter /enter-gm
 			}
 		}
 		respond @foreign 403
@@ -54,6 +54,12 @@
 			import /etc/caddy/users.caddy
 		}
 		header >Set-Cookie "pnp_ws={$WS_COOKIE}; HttpOnly; Secure; SameSite=Strict"
+
+		# Login links from the tunnel page carry the password. Reload without it,
+		# as browsers block the app's requests while it is part of the address.
+		@enter path /enter /enter-gm
+		header @enter Content-Type "text/html; charset=utf-8"
+		respond @enter `<script>location.replace(location.origin + location.pathname.replace(/enter(-gm)?$/, (m, gm) => gm ? "gm" : ""))</script>`
 
 		# The account named "gm" may do everything.
 		@gm vars {http.auth.user.id} gm
