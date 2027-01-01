@@ -53,7 +53,7 @@
 		basic_auth {
 			import /etc/caddy/users.caddy
 		}
-		header >Set-Cookie "pnp_ws={$WS_COOKIE}; Path=/api/ws; HttpOnly; Secure; SameSite=Strict"
+		header >Set-Cookie "pnp_ws={$WS_COOKIE}; HttpOnly; Secure; SameSite=Strict"
 
 		# The account named "gm" may do everything.
 		@gm vars {http.auth.user.id} gm

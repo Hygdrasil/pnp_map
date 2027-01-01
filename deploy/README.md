@@ -14,6 +14,8 @@ podman-compose up -d --build
 ```
 
 The GM logs in as `gm` and opens `/gm`. Players open `/`.
+Both are relative to the public link, which has a random path. The admin's
+tunnel page shows it. Tailscale strips that path before Caddy sees a request.
 Stop with `podman-compose down`. Do not add `-v`, that deletes the game data.
 
 To take over an existing game, download a backup on the manage page of the old
