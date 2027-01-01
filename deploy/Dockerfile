@@ -9,7 +9,7 @@ COPY --from=build /app/target/release/pnp_map /usr/local/bin/pnp_map
 COPY --from=build /app/Rocket.toml /app/Rocket.toml
 COPY --from=build /app/deploy/start.sh /usr/local/bin/start.sh
 # The binary expects its build-time static directory to exist. Real data is in /data.
-RUN mkdir -p /app/static /data
+RUN mkdir -p /app/static /data && chown 10001:10001 /data
 WORKDIR /data
 # pnp_map shuts down cleanly on SIGINT.
 STOPSIGNAL SIGINT

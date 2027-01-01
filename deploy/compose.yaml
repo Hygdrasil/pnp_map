@@ -12,7 +12,7 @@ services:
       dockerfile: deploy/Dockerfile
     user: "10001:10001"
     volumes:
-      - data:/data:U # U: hand the data to the unprivileged user
+      - data:/data
     tmpfs: [/tmp]
     mem_limit: 2g
     pids_limit: 200

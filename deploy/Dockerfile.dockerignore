@@ -9,5 +9,5 @@ static/images/fog
 static/images/token/uploads
 maps_state.json
 tls
-deploy/.env
-deploy/users.caddy
+deploy/*
+!deploy/start.sh
