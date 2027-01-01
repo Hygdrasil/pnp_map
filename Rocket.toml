@@ -3,8 +3,8 @@ address = "::"  # binds to all interfaces
 port = 8001
 
 [global.limits]
-# 5 MiB
-file = 5242880
+# 30 MiB, enough for photos taken with a phone
+file = 31457280
 
 # [default.tls]
 # key="./tls/devkey.pem"

@@ -31,7 +31,8 @@ The GM menu links to `manage/index.html`, which can
 
 - create a zip backup of maps, fog, drawings, tokens and initiative, and restore it,
 - add and remove PC tokens on all maps,
-- clear the state of one map or of all maps.
+- clear the state of one map or of all maps,
+- delete a map.
 
 Backups record `STATE_VERSION` from `src/maps.rs`. Increase it when the stored map state changes incompatibly. A backup with another version, or with a state which cannot be loaded, can still be restored as images only: maps and tokens come back and every map starts cleared.
 

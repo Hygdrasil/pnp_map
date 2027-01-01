@@ -163,6 +163,8 @@ function setupZoomControls(): void {
 
     // Touch pinch zoom
     canvas_container.addEventListener('touchmove', handleTouchPinch, { passive: false });
+    canvas_container.addEventListener('touchend', handleTouchEnd);
+    canvas_container.addEventListener('touchcancel', handleTouchEnd);
 
     // Keyboard shortcuts
     document.addEventListener('keydown', handleKeyboardZoom);

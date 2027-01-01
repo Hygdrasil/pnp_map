@@ -32,7 +32,7 @@ const BACKUP_DIRS: [&str; 4] = [MAPS_DIR, FOG_DIR, PLAYERS_DIR, UPLOADS_DIR];
 /// Derived from the maps, so they are rebuilt instead of backed up.
 const CACHE_DIRS: [&str; 2] = ["static/images/maps_resized", "static/images/maps_token"];
 
-const MAX_TOKEN_MIB: u64 = 5;
+const MAX_TOKEN_MIB: u64 = 30;
 const MAX_BACKUP_MIB: u64 = 512;
 const MAX_UNPACKED_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
@@ -211,6 +211,60 @@ pub async fn clear(
     Ok(())
 }
 
+/// Delete a map with its state, fog and resized copies. Tokens stay, as other
+/// maps may use them.
+#[delete("/maps/<name>")]
+pub async fn delete_map(
+    name: &str,
+    active_map: &State<ActiveMap>,
+    maps: &State<Maps>,
+    movements: &State<ActiveMovements>,
+    selection: &State<InitiativeSelection>,
+    client_broadcast: &State<ClientBroadcast>,
+) -> Result<(), Failure> {
+    if !is_plain_name(name) {
+        return Err(invalid("Not a map name"));
+    }
+    {
+        let mut movements = movements.lock().await;
+        let mut active = active_map.lock().await;
+        let images = file_names(MAPS_DIR).map_err(internal)?;
+        let has_image = images.iter().any(|image| image == name);
+        if !has_image && !maps.lock().await.inner().contains_key(name) {
+            return Err((Status::NotFound, format!("No map named {name}")));
+        }
+        if active.as_str() == name {
+            // The clients need a map to show.
+            let next = images.into_iter().find(|image| image != name).ok_or((
+                Status::Conflict,
+                "Upload another map before deleting the only one".to_string(),
+            ))?;
+            *active = next;
+            movements.clear();
+            *selection.lock().await = None;
+        }
+        if has_image {
+            fs::remove_file(Path::new(MAPS_DIR).join(name)).map_err(internal)?;
+        }
+        for dir in CACHE_DIRS {
+            match fs::remove_file(Path::new(dir).join(name)) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                    return Err(internal(error));
+                }
+                _ => {}
+            }
+        }
+        if let Some(state) = maps.lock().await.inner_mut().remove(name)
+            && let Err(error) = fs::remove_file(&state.fog.path)
+        {
+            eprintln!("Could not remove fog {}: {error}", state.fog.path);
+        }
+    }
+    store_maps_state(maps).await;
+    reload_clients(active_map, maps, selection, client_broadcast).await;
+    Ok(())
+}
+
 /// Put the PC token on every existing map which does not have it yet.
 fn place_player(maps: &mut UnsyncedMaps, name: &str) {
     let path = player_token_path(name);
@@ -277,6 +331,8 @@ pub async fn add_player(
     }
     let format = image::guess_format(&bytes).map_err(|_| invalid("Not an image"))?;
     image::load_from_memory(&bytes).map_err(|_| invalid("Unsupported or broken image"))?;
+    let turned = crate::upright::upright(&bytes)
+        .map_err(|_| invalid("Unsupported or broken image"))?;
 
     let stem: String = Path::new(name)
         .file_stem()
@@ -313,7 +369,7 @@ pub async fn add_player(
                     _ => internal(error),
                 }
             })?;
-        target.write_all(&bytes).map_err(internal)?;
+        target.write_all(turned.as_deref().unwrap_or(&bytes)).map_err(internal)?;
         place_player(&mut maps, &file_name);
     }
     store_maps_state(maps).await;

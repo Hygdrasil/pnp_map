@@ -15,7 +15,7 @@ import {
     drawTokenMoves,
 } from './canvas_helper.js';
 import { tokens, postTokenMovePreview, addToken, handleTokenModification, tokenMouseUp } from './images.js';
-import { drawMouseUp, drawMouseDown, drawMouseMove, clearDrawIndicator } from './draw_helper.js';
+import { drawMouseUp, drawMouseDown, drawMouseMove, clearDrawIndicator, cancelDraw } from './draw_helper.js';
 import { fogEnabled, gm_mode } from './user_elements.js';
 import { createLocalTokenMove } from './token_moves.js';
 import { selectInitiativeToken } from './initiative.js';
@@ -36,6 +36,8 @@ export let mouseAction: MouseAction = 'drag';
 
 const canvas = requireElement('canvas-container', HTMLDivElement);
 let isPanningMap = false;
+// Set while a pinch is in progress, until every finger has left the screen.
+let isMultiTouch = false;
 let lastPanPoint: Point | null = null;
 let currentTokenMovePosition: Point | null = null;
 let tokenMovePreviewStarted = false;
@@ -424,10 +426,15 @@ window.addEventListener('blur', () => {
 
 canvas.addEventListener('touchstart', (e: TouchEvent) => {
     if (e.touches.length > 1) {
+        isMultiTouch = true;
         cancelCurrentTokenMove();
         stopMapPan();
+        cancelDraw();
+        defogStartPosition = null;
+        drawOverlay();
         return;
     }
+    isMultiTouch = false;
     const touchPos = getTouchPos(e);
     if (mouseAction === 'drag') {
         selectTokenAtPosition(touchPos);
@@ -444,7 +451,7 @@ canvas.addEventListener('touchstart', (e: TouchEvent) => {
 });
 
 canvas.addEventListener('touchmove', async (e: TouchEvent) => {
-    if (e.touches.length > 1) return;
+    if (isMultiTouch || e.touches.length > 1) return;
     if (isPanningMap) {
         const touch = e.touches.item(0);
         if (touch) moveMapPan(touch.clientX, touch.clientY);
@@ -458,7 +465,7 @@ canvas.addEventListener('touchmove', async (e: TouchEvent) => {
 });
 
 canvas.addEventListener('touchend', async (e: TouchEvent) => {
-    if (e.touches.length > 0) return;
+    if (isMultiTouch || e.touches.length > 0) return;
     if (isPanningMap) {
         stopMapPan();
         e.preventDefault();
@@ -474,7 +481,13 @@ canvas.addEventListener('touchend', async (e: TouchEvent) => {
     }
 });
 
-canvas.addEventListener('touchcancel', () => cancelCurrentTokenMove());
+canvas.addEventListener('touchcancel', () => {
+    cancelCurrentTokenMove();
+    stopMapPan();
+    cancelDraw();
+    defogStartPosition = null;
+    drawOverlay();
+});
 
 canvas.addEventListener('dragover', (event: DragEvent) => {
     event.preventDefault(); // Prevent default behavior to allow drop
@@ -492,6 +505,18 @@ canvas.addEventListener('drop', async (event: DragEvent) => {
     const files = event.dataTransfer?.files;
     if (!files) return;
 
+    await addTokenFiles(files, mousePos);
+});
+
+const addTokenInput = requireElement('add-token', HTMLInputElement);
+addTokenInput.addEventListener('change', async () => {
+    const rect = canvas.getBoundingClientRect();
+    const center = getMapPositionFromClientPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    if (addTokenInput.files) await addTokenFiles(addTokenInput.files, center);
+    addTokenInput.value = '';
+});
+
+async function addTokenFiles(files: FileList, mousePos: Point): Promise<void> {
     for (const file of files) {
         try {
             const response = await fetch(appPath('/api/upload_token'), { method: 'POST', body: file });
@@ -503,9 +528,10 @@ canvas.addEventListener('drop', async (event: DragEvent) => {
             await postJson(appPath('/api/token_register'), token);
         } catch (error) {
             console.error(`Failed to add uploaded token ${file.name}:`, error);
+            window.alert(`Could not add token ${file.name}: ${error instanceof Error ? error.message : error}`);
         }
     }
-});
+}
 
 function getTouchPos(e: TouchEvent): Point {
     const touch = e.touches.item(0);

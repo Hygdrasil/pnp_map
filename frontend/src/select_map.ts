@@ -39,8 +39,16 @@ document.addEventListener('drop', async event => {
     event.preventDefault();
     event.stopPropagation();
     const files = event.dataTransfer?.files;
-    if (!files || files.length === 0) return;
+    if (files) await uploadMap(files);
+});
 
+const mapInput = requireElement('map-file', HTMLInputElement);
+mapInput.addEventListener('change', async () => {
+    if (mapInput.files) await uploadMap(mapInput.files);
+    mapInput.value = '';
+});
+
+async function uploadMap(files: FileList): Promise<void> {
     for (const file of files) {
         try {
             const response = await fetch(appPath('/api/upload_map'), { method: 'POST', body: file });
@@ -50,8 +58,9 @@ document.addEventListener('drop', async event => {
             return;
         } catch (error) {
             console.error(`Failed to upload map ${file.name}:`, error);
+            window.alert(`Could not upload map ${file.name}: ${error instanceof Error ? error.message : error}`);
         }
     }
-});
+}
 
 void loadMapGallery();

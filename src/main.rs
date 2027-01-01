@@ -32,6 +32,7 @@ mod manage;
 mod maps;
 mod settings;
 mod token_images;
+mod upright;
 mod tokens;
 
 use db::{load_maps_state, store_maps_state};
@@ -557,6 +558,10 @@ async fn upload_map(mut file: TempFile<'_>) -> Result<(), Status> {
     file.copy_to(path.clone())
         .await
         .map_err(|_| Status::InternalServerError)?;
+    if upright::upright_file(&path).is_err() {
+        let _ = fs::remove_file(&path).await;
+        return Err(Status::BadRequest);
+    }
     create_thumbnail_if_needed(&name).await?;
     create_resize_if_needed(&name).await?;
     Ok(())
@@ -578,7 +583,9 @@ async fn upload_token(mut file: TempFile<'_>) -> Result<Json<Token>, Status> {
         .await
         .map_err(|_| Status::InternalServerError)?;
 
-    let hash = calculate_image_hash(token_server_path.as_path());
+    let hash = upright::upright_file(&token_server_path)
+        .map_err(|_| Status::BadRequest)
+        .and_then(|()| calculate_image_hash(token_server_path.as_path()));
     let hash = match hash {
         Ok(hash) => hash,
         Err(_) => {
@@ -1271,6 +1278,23 @@ fn local_bind(builder: rocket::Rocket<rocket::Build>) -> rocket::Rocket<rocket::
     }
 }
 
+/// "image.png" if it exists, otherwise the first uploaded map.
+fn initial_map() -> String {
+    let default = String::from("image.png");
+    let maps = Path::new("static/images/maps");
+    if maps.join(&default).is_file() {
+        return default;
+    }
+    std::fs::read_dir(maps)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| !name.starts_with('.'))
+        .min()
+        .unwrap_or(default)
+}
+
 #[rocket::main]
 async fn main() -> Result<(), Box<rocket::Error>> {
     embeddings::unpack().await;
@@ -1279,7 +1303,7 @@ async fn main() -> Result<(), Box<rocket::Error>> {
     let mut loaded_maps = load_maps_state().await;
     normalize_token_paths(&mut loaded_maps);
     let maps: Maps = Mutex::new(loaded_maps);
-    let active_map: ActiveMap = Mutex::new(String::from("image.png"));
+    let active_map: ActiveMap = Mutex::new(initial_map());
     let active_movements: ActiveMovements = Mutex::new(HashMap::new());
     let movement_sequences: MovementSequences = Mutex::new(HashMap::new());
     let initiative_selection: InitiativeSelection = Mutex::new(None);
@@ -1329,6 +1353,7 @@ async fn main() -> Result<(), Box<rocket::Error>> {
             routes![
                 manage::overview,
                 manage::clear,
+                manage::delete_map,
                 manage::add_player,
                 manage::remove_player,
                 manage::backup,

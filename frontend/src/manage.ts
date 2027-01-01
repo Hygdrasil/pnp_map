@@ -131,8 +131,19 @@ function mapEntry(map: MapSummary): HTMLLIElement {
                 () => send(`/api/manage/clear?map=${encodeURIComponent(map.name)}`, 'POST'));
         }
         : null;
-    return listEntry(`${map.name}${notes}: ${details}`, 'Clear', clear,
+    const entry = listEntry(`${map.name}${notes}: ${details}`, 'Clear', clear,
         map.has_image ? `../images/maps_token/${encodeURIComponent(map.name)}` : undefined);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'medbutton';
+    remove.textContent = 'Delete';
+    remove.addEventListener('click', () => {
+        if (!window.confirm(`Delete the map ${map.name} with its tokens, drawings and fog? This cannot be undone.`)) return;
+        void run('Deleting map…', `Deleted ${map.name}.`,
+            () => send(`/api/manage/maps/${encodeURIComponent(map.name)}`, 'DELETE'));
+    });
+    entry.append(remove);
+    return entry;
 }
 
 async function refresh(): Promise<void> {

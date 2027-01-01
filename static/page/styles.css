@@ -427,6 +427,64 @@ body {
     /* Semi-transparent brown */
 }
 
+/* The open menu stays inside the screen and scrolls; the shield stays on top. */
+.navbar {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    max-width: 100%;
+    max-height: 100vh;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+
+.navbar > .navbar-toggler {
+    flex: 0 0 auto;
+}
+
+#navbarNav,
+.navbar > .collapsing {
+    order: 1;
+    flex: 0 1 auto;
+    max-width: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#navbarNav .d-flex {
+    flex-wrap: wrap;
+}
+
+#navbarNav .medbutton,
+#add-token-label {
+    margin: 4px;
+}
+
+#navbarNav .radio-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 4px;
+}
+
+#navbarNav .radio-group input {
+    min-height: 40px;
+}
+
+#add-token-label {
+    display: inline-block;
+    cursor: pointer;
+}
+
+.map-thumbnail {
+    display: inline-block;
+    width: min(200px, 100%);
+    height: 200px;
+    margin: 6px;
+    object-fit: contain;
+    cursor: pointer;
+}
+
 .navbar-collapse {
     background-color: rgba(101, 67, 33, 0.9);
     /* Darker semi-transparent brown */
@@ -518,6 +576,7 @@ h1 {
 
 
 /* Hover effect for the button */
+@media (hover: hover) {
 .medbutton:hover {
     background: #FFD700;
     /* Gold background on hover */
@@ -525,6 +584,7 @@ h1 {
     /* Dark brown text on hover */
     text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
     /* Shadow for depth */
+}
 }
 
 .token-size-slider {
@@ -646,13 +706,15 @@ h1 {
 }
 
 /* Hover effect for the radio inputs */
-.radio-group input:hover {
+@media (hover: hover) {
+.radio-group input:not(:checked):hover {
     background: #FFD700;
     /* Gold background on hover */
     color: #8B4513;
     /* Dark brown text on hover */
     text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
     /* Shadow for depth */
+}
 }
 
 
@@ -690,6 +752,7 @@ body.manage-page {
 
 .manage-list li {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     padding: 6px 0;
@@ -703,6 +766,10 @@ body.manage-page {
 }
 
 .manage-list .manage-label {
-    flex: 1;
+    flex: 1 1 140px;
     overflow-wrap: anywhere;
+}
+
+.manage-content input[type="file"] {
+    max-width: 100%;
 }

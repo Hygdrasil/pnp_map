@@ -9,8 +9,13 @@
     <link rel="stylesheet" href="../page/styles.css"> <!-- Link to the new CSS file -->
 </head>
 
-<body>
+<body class="manage-page">
     <h1>Medieval Image Gallery</h1>
+    <p class="text-center">
+        <a href="../gm">Back to the map</a><br>
+        <label for="map-file">Upload a map:</label>
+        <input type="file" id="map-file" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif">
+    </p>
     <div id="map-gallery" class="container">
     </div>
     <script type="module" src="../js/select_map.js"></script>

@@ -78,6 +78,13 @@ function hexToRgbArray(hex: string): [number, number, number] {
     return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
 
+export function cancelDraw(): void {
+    lastLine?.destroy();
+    lastLine = null;
+    brushLayer?.draw();
+    clearDrawIndicator();
+}
+
 export function drawMouseUp(_position: Point): void {
     if (!lastLine) {
         clearDrawIndicator();
